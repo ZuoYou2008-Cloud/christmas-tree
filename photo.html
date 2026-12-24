@@ -271,13 +271,22 @@ header .brand b{color:#ffd98a;font-weight:600}
   backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
 #viewer.show .backdrop{opacity:1}
 .big-card{
-  position:relative;z-index:2;width:min(80vw,348px);padding:12px 12px 0;
+  position:relative;z-index:2;padding:12px 12px 0;
+  /* width follows the photo's own aspect (--big-ar-num, set in JS)
+     so a live photo plays in its original framing, never zoom-cropped */
+  width:min(92vw,540px,calc(64vh * var(--big-ar-num,.91) + 24px));
   background:linear-gradient(180deg,#ffffff,#f5f2eb);border-radius:5px;
   box-shadow:0 34px 90px rgba(0,0,10,.75),0 0 60px rgba(255,214,140,.28);
   transform-origin:center center;
 }
-.big-card .media{position:relative;width:100%;aspect-ratio:4/4.4;overflow:hidden;border-radius:3px;background:#1a2450}
+.big-card .media{position:relative;width:100%;aspect-ratio:4/4.4;max-height:64vh;overflow:hidden;border-radius:3px;background:#1a2450}
 .big-card .media img,.big-card .media video{width:100%;height:100%;object-fit:cover;display:block}
+/* live photo finished: the still cover fades back over the last frame */
+.big-card .media img.cover-fade{
+  position:absolute;inset:0;z-index:2;opacity:0;pointer-events:none;
+  transition:opacity .7s ease;
+}
+.big-card .media img.cover-fade.show{opacity:1}
 .big-card .sample{width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:128px;position:relative}
 .big-card .sample::after{content:"";position:absolute;inset:0;background:
   radial-gradient(circle at 18% 14%,rgba(255,255,255,.9) 0 2px,transparent 3.5px),
@@ -294,30 +303,7 @@ header .brand b{color:#ffd98a;font-weight:600}
   font-family:"KaiTi","STKaiti","Kaiti SC",cursive;font-size:21px;color:#453c31;min-height:32px;
 }
 .big-card .date{margin-top:2px;font-size:12px;letter-spacing:.18em;color:#9a8f7d;font-family:Georgia,serif}
-.big-card .play-mark{
-  position:absolute;right:10px;bottom:20px;width:0;height:0;display:none;
-  border-left:13px solid #8a7f6d;border-top:8px solid transparent;border-bottom:8px solid transparent;
-  filter:drop-shadow(0 1px 2px rgba(0,0,0,.18));
-}
-.big-card .play-mark.show{display:block}
 .big-card .sample.live-anim{animation:breathe 3.4s ease-in-out infinite}
-.live-progress{
-  position:absolute;left:0;right:0;bottom:0;height:5px;z-index:3;
-  background:rgba(8,10,34,.45);pointer-events:none;
-}
-.live-progress i{
-  display:block;height:100%;width:0%;
-  background:linear-gradient(90deg,#ffd98a,#ff9ecb);
-  box-shadow:0 0 8px rgba(255,205,110,.9);
-}
-.sound-hint{
-  position:absolute;right:10px;bottom:14px;z-index:4;cursor:pointer;
-  appearance:none;font:inherit;font-size:12.5px;font-weight:700;letter-spacing:.04em;
-  color:#ffe9bb;background:rgba(10,14,40,.68);border:1px solid rgba(255,217,138,.65);
-  padding:7px 13px;border-radius:99px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
-  animation:hintPulse 1.6s ease-in-out infinite;
-}
-@keyframes hintPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
 .viewer-actions{
   position:absolute;left:50%;transform:translateX(-50%);z-index:3;
   bottom:calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
@@ -382,12 +368,12 @@ header .brand b{color:#ffd98a;font-weight:600}
   #controls button#santaBtn .santa-label{display:none}
   #controls button svg{width:14px;height:14px}
   #controls button#scatterBtn{padding-left:10px;padding-right:10px}
-  .big-card{width:min(84vw,330px)}
+  .big-card{width:min(92vw,calc(62vh * var(--big-ar-num,.91) + 24px))}
   .nav-arrow{width:40px;height:40px}
   #prevBtn{left:6px}#nextBtn{right:6px}
 }
 @media (prefers-reduced-motion:reduce){
-  .card .sample.live-anim span,.card.live-card .media img,.card.live-card .media video,.sound-hint{animation:none}
+  .card .sample.live-anim span,.card.live-card .media img,.card.live-card .media video{animation:none}
   #gesturePanel,#gestureToggle,#gestureToggle .chev,#gestureBody{transition:none}
 }
 </style>
@@ -404,7 +390,7 @@ header .brand b{color:#ffd98a;font-weight:600}
 
 <div class="title">
   <div class="script">Merry<span>Christmas</span></div>
-  <p>把今年的照片和祝福，挂在光里。<br><span class="dim">树上 7 个位置：5 张真·实况 + 2 张雪景照片，捏住/点开实况自动播放；点开任意一张可换成你的实况/照片（图片+视频一起选自动配对），换好自动保存</span><br><span class="dim gesture-dim">张手散开 / 握拳收回 · 食指左右移旋转 · 手靠近镜头画面放大 · 比耶✌️召唤圣诞老人飞过树顶</span></p>
+  <p>把今年的照片和祝福，挂在光里。<br><span class="dim">树上 7 个位置：5 张真·实况 + 2 张雪景照片，捏住/点开实况，照片会活过来几秒再静止，点一下再活一次；点开任意一张可换成你的实况/照片（图片+视频一起选自动配对），换好自动保存</span><br><span class="dim gesture-dim">张手散开 / 握拳收回 · 食指左右移旋转 · 手靠近镜头画面放大 · 比耶✌️召唤圣诞老人飞过树顶</span></p>
 </div>
 
 <aside id="gesturePanel" aria-label="手势控制">
@@ -425,7 +411,7 @@ header .brand b{color:#ffd98a;font-weight:600}
     <li><b>靠近镜头</b><span>放大·远离缩小</span></li>
     <li><b>✌️ 比耶</b><span>召唤圣诞老人</span></li>
     <li><b>移动手</b><span>光圈对准照片</span></li>
-    <li><b>捏住</b><span>拿起·实况自动播</span></li>
+    <li><b>捏住</b><span>拿起·实况活过来</span></li>
     <li><b>拿着左右移</b><span>换张·松开放回</span></li>
   </ul>
   </div>
@@ -478,7 +464,6 @@ header .brand b{color:#ffd98a;font-weight:600}
     <div class="foot">
       <input class="cap-edit" id="bigCap" maxlength="24" aria-label="照片文字">
       <div class="date" id="bigDate"></div>
-      <div class="play-mark" id="bigPlay" aria-hidden="true"></div>
     </div>
   </div>
   <button class="nav-arrow" id="nextBtn" type="button" aria-label="下一张">›</button>
@@ -667,7 +652,7 @@ function makeCardEl(card){
   el.setAttribute("role","button");el.tabIndex=0;
   el.setAttribute("aria-label",card.empty
     ?(card.live?"实况位置，空，点击上传实况照片或视频":"照片位置，空，点击上传照片")
-    :(card.kind==="video"?"实况照片：":card.live?"实况位置照片：":"照片：")+card.cap+"，点击拉出来看"+(card.kind==="video"?"，自动播放实况":""));
+    :(card.kind==="video"?"实况照片：":card.live?"实况位置照片：":"照片：")+card.cap+"，点击拉出来看"+(card.kind==="video"?"，实况会活过来几秒":""));
   var pin=document.createElement("div");pin.className="pin";el.appendChild(pin);
   var media=document.createElement("div");media.className="media";
   /* paused first frame of the live video, used as the still cover
@@ -950,6 +935,23 @@ try{
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
 }catch(e){}
 restoreDone=restoreSaved();
+/* quietly prefetch the default live clips once the page is idle, so
+   opening one comes alive right away instead of waiting on the
+   network behind its still cover (skipped on data-saver / 2G) */
+(function(){
+  var conn=navigator.connection;
+  if(conn&&(conn.saveData||/2g/.test(conn.effectiveType||"")))return;
+  function prefetch(){
+    DEFAULT_SLOTS.forEach(function(d){
+      if(!d.video)return;
+      var l=document.createElement("link");
+      l.rel="prefetch";l.as="video";l.href=d.video;
+      document.head.appendChild(l);
+    });
+  }
+  if(window.requestIdleCallback)requestIdleCallback(prefetch,{timeout:4000});
+  else setTimeout(prefetch,2500);
+})();
 
 /* 设置 → 恢复默认照片: two taps to confirm, in-page. Clears every
    saved slot state and hangs the 7 default snow photos again. */
@@ -1253,7 +1255,7 @@ async function handleFiles(files,targetSlot){
     if(pairedN)extra.push(pairedN+" 张图片+视频配对");
     if(motionN)extra.push(motionN+" 张动态照片");
     toast((targetSlot!=null?"换上啦 🎄 ":"挂上啦 🎄 ")+assigned.length+" 张"+
-      (liveN?"（含 "+liveN+" 张实况"+(extra.length?"："+extra.join("、"):"")+"，捏住或点开自动播放）":"")+
+      (liveN?"（含 "+liveN+" 张实况"+(extra.length?"："+extra.join("、"):"")+"，捏住或点开就会活过来）":"")+
       (rejected.length?"；另有 "+rejected.length+" 张没挂上（位置不够或类型对不上）":"")+
       (failed
         ?"；⚠️ "+failed+" 张没保存成功（"+saveFailNote(assigned[results.indexOf(false)])+"），下次打开可能不在"
@@ -1283,91 +1285,128 @@ window.addEventListener("drop",function(e){
 /* ---------------- viewer ---------------- */
 var viewer=$("viewer"),bigCard=$("bigCard"),bigMedia=$("bigMedia");
 var bigVideo=null;
-/* while a live photo plays with sound, dip the music-box under it */
-function duckMusic(on){
-  if(typeof audioCtx!=="undefined"&&audioCtx&&typeof musicGain!=="undefined"&&musicGain&&musicOn){
-    musicGain.gain.cancelScheduledValues(audioCtx.currentTime);
-    musicGain.gain.setTargetAtTime(on?0.12:1,audioCtx.currentTime,0.08);
+function stopBigVideo(){
+  if(bigVideo){
+    var v=bigVideo;bigVideo=null;v._stopped=true;
+    clearTimeout(v._startTimer);
+    try{v.pause()}catch(e){}
+    /* drop the source so stepping/closing stops the download;
+       the poster cover stays up while the card flies back */
+    try{v.removeAttribute("src");v.load()}catch(e){}
   }
 }
-function stopBigVideo(){
-  if(bigVideo){try{bigVideo.pause()}catch(e){}bigVideo=null}
-  duckMusic(false);
+/* the big card takes the photo's own aspect ratio, so a live photo
+   plays in its original framing instead of a zoomed centre crop */
+function setBigAspect(w,h){
+  if(!w||!h)return;
+  var ar=Math.min(1.6,Math.max(0.58,w/h));
+  bigMedia.style.aspectRatio=ar+" / 1";
+  bigCard.style.setProperty("--big-ar-num",ar);
 }
 function fillBig(card){
   stopBigVideo();
   bigMedia.innerHTML="";
+  bigMedia.style.aspectRatio="";
+  bigCard.style.setProperty("--big-ar-num",0.91);
   if(card.kind==="image"){
     var img=document.createElement("img");img.src=card.src;img.alt=card.cap;
+    img.onload=function(){setBigAspect(img.naturalWidth,img.naturalHeight)};
+    if(img.complete&&img.naturalWidth)setBigAspect(img.naturalWidth,img.naturalHeight);
     bigMedia.appendChild(img);
   }else if(card.kind==="video"){
-    /* grabbed / tapped open: the live photo plays itself, with sound
-       if the browser allows it, muted with a tap-to-unmute hint if
-       not (a camera pinch is not a tap, so that path starts muted) */
+    /* A live photo the way the phone album plays it, not a video
+       player: the still cover is what you see first, then the
+       photo quietly comes alive for a few seconds — the motion
+       fades in under the cover, plays through once, and settles
+       back onto the still. No progress bar, no play button, no
+       sound, no looping jump-cut. Tap the settled photo and it
+       comes alive again. Starting muted+inline is also what lets
+       every phone browser (WeChat included) start it in place
+       instead of refusing or hijacking fullscreen. */
     var v=document.createElement("video");
-    v.src=card.videoSrc||card.src;
-    if(card.coverSrc)v.poster=card.coverSrc;
-    v.loop=true;v.playsInline=true;v.preload="auto";
+    v.muted=true;v.defaultMuted=true;v.volume=0;
+    v.playsInline=true;v.loop=false;v.preload="auto";
+    v.setAttribute("muted","");
     v.setAttribute("playsinline","");
-    v.title="点一下暂停 / 继续，长按重播";
-    var progress=document.createElement("div");progress.className="live-progress";
-    var bar=document.createElement("i");progress.appendChild(bar);
-    var hint=document.createElement("button");
-    hint.type="button";hint.className="sound-hint";
-    hint.textContent="🔊 点一下开声";hint.style.display="none";
-    function syncProgress(){
-      bar.style.width=(v.duration?Math.min(100,v.currentTime/v.duration*100):0)+"%";
+    v.setAttribute("webkit-playsinline","");
+    v.setAttribute("x5-video-player-type","h5-page");
+    v.setAttribute("x5-video-player-fullscreen","false");
+    v.setAttribute("disablepictureinpicture","");
+    if(card.coverSrc)v.poster=card.coverSrc;
+    var cover=null;
+    if(card.coverSrc){
+      cover=document.createElement("img");
+      cover.className="cover-fade show";cover.src=card.coverSrc;cover.alt="";
+      cover.onload=function(){setBigAspect(cover.naturalWidth,cover.naturalHeight)};
+      if(cover.complete&&cover.naturalWidth)
+        setBigAspect(cover.naturalWidth,cover.naturalHeight);
     }
-    v.addEventListener("timeupdate",syncProgress);
-    v.addEventListener("loadedmetadata",syncProgress);
-    v.addEventListener("playing",function(){duckMusic(!v.muted)});
-    v.addEventListener("pause",function(){duckMusic(false)});
-    var pressTimer=0,longPressed=false;
-    v.addEventListener("pointerdown",function(){
-      longPressed=false;
-      clearTimeout(pressTimer);
-      pressTimer=setTimeout(function(){
-        longPressed=true;
-        try{v.currentTime=0}catch(e){}
-        var rp=v.play();if(rp&&rp.catch)rp.catch(function(){});
-        toast("↺ 实况重播");
-      },520);
+    var ended=false,loadFailed=false,started=false;
+    function comeAlive(){
+      if(v._stopped)return;
+      ended=false;loadFailed=false;
+      var p;
+      try{p=v.play()}catch(e){p=null}
+      if(p&&p.catch)p.catch(function(){
+        /* refused for now: stay on the still, a tap retries */
+        started=false;
+      });
+    }
+    function settle(){
+      if(cover)cover.classList.add("show");
+    }
+    v.addEventListener("loadedmetadata",function(){
+      setBigAspect(v.videoWidth,v.videoHeight);
+      /* no cover photo: rest on the first frame as the still */
+      if(!cover&&!started){try{v.currentTime=0.01}catch(e){}}
     });
-    ["pointerup","pointerleave","pointercancel"].forEach(function(ev){
-      v.addEventListener(ev,function(){clearTimeout(pressTimer)});
+    v.addEventListener("playing",function(){
+      if(v._stopped)return;
+      started=true;ended=false;loadFailed=false;
+      /* motion is rolling underneath — fade the still away */
+      if(cover){
+        setTimeout(function(){
+          if(!v._stopped&&!ended)cover.classList.remove("show");
+        },60);
+      }
     });
+    v.addEventListener("ended",function(){
+      if(v._stopped)return;
+      ended=true;started=false;
+      settle();   /* drift back to the still photo */
+    });
+    v.addEventListener("error",function(){
+      if(v._stopped||!v.getAttribute("src"))return;
+      loadFailed=true;started=false;
+      settle();   /* never leave a broken-player look: just the photo */
+    },true);
     v.addEventListener("contextmenu",function(e){e.preventDefault()});
-    function unmute(){
-      v.muted=false;hint.style.display="none";duckMusic(true);
-      if(v.paused){var up=v.play();if(up&&up.catch)up.catch(function(){})}
-    }
-    hint.addEventListener("click",function(e){e.stopPropagation();unmute()});
     v.addEventListener("click",function(){
-      if(longPressed){longPressed=false;return}
-      if(v.muted)unmute();
-      else if(v.paused){var pp=v.play();if(pp&&pp.catch)pp.catch(function(){})}
-      else v.pause();
+      if(v._stopped)return;
+      if(loadFailed){
+        try{v.load()}catch(err){}
+        comeAlive();
+      }else if(ended||v.paused){
+        try{v.currentTime=0}catch(e){}
+        comeAlive();
+      }
+      /* while it is alive, tapping does nothing — it is a photo,
+         not a player to pause */
     });
     bigMedia.appendChild(v);
-    bigMedia.appendChild(progress);
-    bigMedia.appendChild(hint);
+    if(cover)bigMedia.appendChild(cover);
     bigVideo=v;
-    v.muted=false;v.volume=1;
-    var p=v.play();
-    if(p&&p.catch)p.catch(function(){
-      v.muted=true;hint.style.display="block";
-      var p2=v.play();
-      if(p2&&p2.catch)p2.catch(function(){
-        hint.textContent="▶ 点一下播放实况";
-      });
-    });
+    v.src=card.videoSrc||card.src;
+    try{v.load()}catch(e){}
+    /* hold the still for a beat first, like the album does,
+       then let it come alive */
+    v._startTimer=setTimeout(comeAlive,reduced?60:430);
   }
   if(card.live){
     var b=document.createElement("div");b.className="live-badge";
     b.textContent=card.kind==="video"?"● LIVE 实况":"● LIVE 可替换";
     bigMedia.appendChild(b);
   }
-  $("bigPlay").classList.toggle("show",card.kind==="video");
   $("bigCap").value=card.cap;
   $("bigDate").textContent=card.date;
 }
@@ -1385,8 +1424,8 @@ function openViewer(index,fromEl){
   if(typeof sm!=="undefined")sm.viewerGraceUntil=performance.now()+800;
   syncViewerCount();
   var card=cards[index];
-  fillBig(card);
   viewer.classList.add("open");
+  fillBig(card);
   cards.forEach(function(c){c.el.classList.toggle("held",c===card)});
   requestAnimationFrame(function(){
     viewer.classList.add("show");
@@ -1398,13 +1437,13 @@ function openViewer(index,fromEl){
       bigCard.style.transition="none";
       bigCard.style.transform="translate("+dx+"px,"+dy+"px) scale("+sc+") rotate("+card.tilt+"deg)";
       bigCard.getBoundingClientRect();
-      bigCard.style.transition="transform .58s cubic-bezier(.22,1.25,.36,1)";
+      bigCard.style.transition="transform .58s cubic-bezier(.22,1.25,.36,1),width .35s ease";
       bigCard.style.transform="translate(0,0) scale(1) rotate(-1.2deg)";
     }else{
       bigCard.style.transition="none";
       bigCard.style.transform="scale(.6) rotate(4deg)";
       bigCard.getBoundingClientRect();
-      bigCard.style.transition="transform .5s cubic-bezier(.22,1.25,.36,1)";
+      bigCard.style.transition="transform .5s cubic-bezier(.22,1.25,.36,1),width .35s ease";
       bigCard.style.transform="scale(1) rotate(-1.2deg)";
     }
   });
@@ -1443,7 +1482,7 @@ function stepViewer(dir){
   bigCard.style.transition="none";
   bigCard.style.transform="translateX("+(dir*46)+"px) scale(.94) rotate("+(dir*3)+"deg)";
   bigCard.getBoundingClientRect();
-  bigCard.style.transition="transform .42s cubic-bezier(.22,1.2,.36,1)";
+  bigCard.style.transition="transform .42s cubic-bezier(.22,1.2,.36,1),width .35s ease";
   bigCard.style.transform="translateX(0) scale(1) rotate(-1.2deg)";
 }
 $("closeBtn").addEventListener("click",closeViewer);
@@ -2756,7 +2795,7 @@ $("gestureBtn").addEventListener("click",function(){
 });
 
 syncScatterBtn();
-setTimeout(function(){toast("5 张实况 + 2 张雪景挂好啦 ❄️ 捏住/点开实况自动播放，也可换成你的 · 点「散开」散成星河",3800)},700);
+setTimeout(function(){toast("5 张实况 + 2 张雪景挂好啦 ❄️ 捏住/点开实况会活过来几秒，也可换成你的 · 点「散开」散成星河",3800)},700);
 })();
 </script>
 </body>
