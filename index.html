@@ -1,0 +1,1341 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:," />
+    <title>粒子圣诞树</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/great-vibes@5.2.5/index.css">
+    
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/great-vibes@5.2.5/index.css">
+    <style>
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        overflow: hidden;
+        overscroll-behavior: none;
+        background: #030b24;
+        font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      #scene {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        touch-action: none;
+        cursor: grab;
+      }
+      #scene:active { cursor: grabbing; }
+      .vignette {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        background:
+          radial-gradient(ellipse 90% 70% at 50% 42%, transparent 55%, rgba(1, 4, 18, 0.55) 100%);
+      }
+      header {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        padding-top: max(env(safe-area-inset-top, 0px), 18px);
+        text-align: center;
+        pointer-events: none;
+        z-index: 3;
+      }
+      h1 {
+        margin: 0;
+        font-family: "Great Vibes", "Snell Roundhand", cursive;
+        font-weight: 400;
+        font-size: clamp(42px, 10.5vw, 78px);
+        line-height: 1.15;
+        letter-spacing: 0.01em;
+        background: linear-gradient(180deg, #fff6d8 0%, #ffd76a 45%, #e8a93c 80%, #ffe9a8 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+        color: transparent;
+        filter: drop-shadow(0 0 14px rgba(255, 190, 70, 0.45)) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.5));
+      }
+      .subtitle {
+        margin-top: 2px;
+        font-size: clamp(12px, 3.4vw, 15px);
+        letter-spacing: 0.85em;
+        text-indent: 0.85em;
+        color: rgba(220, 235, 255, 0.88);
+        text-shadow: 0 0 10px rgba(120, 180, 255, 0.7);
+      }
+      .dock {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 3;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        padding: 0 16px calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 16px);
+        pointer-events: none;
+      }
+      .hint {
+        margin: 0;
+        font-size: 13px;
+        letter-spacing: 0.18em;
+        text-indent: 0.18em;
+        color: rgba(205, 225, 255, 0.75);
+        text-shadow: 0 1px 8px rgba(0, 0, 0, 0.8);
+        transition: opacity 0.8s ease;
+      }
+      .hint.faded { opacity: 0.45; }
+      .status {
+        margin: 0;
+        font-size: 12px;
+        letter-spacing: 0.08em;
+        text-align: center;
+        color: rgba(255, 233, 176, 0.85);
+        text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 10px;
+        pointer-events: auto;
+      }
+      .controls button {
+        min-height: 40px;
+        padding: 9px 15px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 215, 130, 0.45);
+        background: rgba(8, 22, 54, 0.55);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        color: #ffe9b0;
+        font-size: 13.5px;
+        letter-spacing: 0.08em;
+        white-space: nowrap;
+        cursor: pointer;
+        transition: background 0.25s ease, border-color 0.25s ease, transform 0.15s ease;
+      }
+      .controls button:hover { background: rgba(30, 52, 105, 0.65); }
+      .controls button:active { transform: scale(0.96); }
+      .controls button[aria-pressed="true"] {
+        background: rgba(255, 190, 70, 0.22);
+        border-color: rgba(255, 215, 130, 0.85);
+        color: #fff3cf;
+      }
+      .controls button:focus-visible {
+        outline: 2px solid #ffd76a;
+        outline-offset: 2px;
+      }
+      .preview {
+        position: fixed;
+        right: 14px;
+        bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 138px);
+        width: 104px;
+        height: 138px;
+        border-radius: 16px;
+        overflow: hidden;
+        border: 1px solid rgba(255, 215, 130, 0.55);
+        box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+        z-index: 4;
+        background: #04102e;
+      }
+      .preview[hidden] { display: none; }
+      .preview video {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        transform: scaleX(-1);
+        display: block;
+      }
+      .preview canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .controls button:disabled { opacity: 0.6; cursor: wait; }
+      .gesture-meter {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: min(320px, 84vw);
+        font-size: 11px;
+        letter-spacing: 0.14em;
+        color: rgba(205, 225, 255, 0.8);
+        text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85);
+      }
+      .gesture-meter[hidden] { display: none; }
+      .meter-track {
+        flex: 1;
+        height: 6px;
+        border-radius: 999px;
+        background: rgba(140, 180, 255, 0.22);
+        border: 1px solid rgba(255, 215, 130, 0.35);
+        overflow: hidden;
+      }
+      .meter-fill {
+        height: 100%;
+        width: 0%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #3ecf6e, #ffd76a);
+        transition: width 0.12s linear;
+      }
+      .preview[data-state="open"] { border-color: rgba(110, 255, 170, 0.9); box-shadow: 0 0 22px rgba(80, 255, 160, 0.45); }
+      .preview[data-state="fist"] { border-color: rgba(255, 215, 130, 0.95); box-shadow: 0 0 22px rgba(255, 200, 90, 0.5); }
+      h1 { animation: titleGlow 3.8s ease-in-out infinite alternate; }
+      @keyframes titleGlow {
+        from { filter: drop-shadow(0 0 10px rgba(255, 190, 70, 0.35)) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.5)); }
+        to { filter: drop-shadow(0 0 20px rgba(255, 205, 90, 0.65)) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.5)); }
+      }
+      @media (max-width: 560px) {
+        .controls { max-width: 340px; }
+        .controls button { padding: 8px 12px; font-size: 13px; }
+        .preview { width: 88px; height: 117px; bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 196px); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .hint { transition: none; }
+        h1 { animation: none; }
+        .meter-fill { transition: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="scene" aria-label="发光粒子组成的圣诞树，按住滑动可让粒子散开成满天星，松开后重新聚回圣诞树，双击可让粒子绽放"></canvas>
+    <div class="vignette" aria-hidden="true"></div>
+    <header>
+      <h1>Merry Christmas</h1>
+      <div class="subtitle">圣诞快乐</div>
+    </header>
+    <div class="preview" id="preview" hidden aria-hidden="true">
+      <video id="camVideo" autoplay playsinline muted></video>
+      <canvas id="camOverlay" width="208" height="276"></canvas>
+    </div>
+    <div class="dock">
+      <p class="hint" id="hint">按住滑动散开 · 松开聚拢 · 双击绽放</p>
+      <p class="status" id="gestureStatus" role="status">手势控制需开启摄像头 · 画面仅在本机识别，不上传</p>
+      <div class="gesture-meter" id="gestureMeter" hidden aria-hidden="true">
+        <span>握拳</span>
+        <div class="meter-track"><div class="meter-fill" id="gestureMeterFill"></div></div>
+        <span>张开</span>
+      </div>
+      <div class="controls">
+        <button id="scatterBtn" type="button" aria-pressed="false">散开星空</button>
+        <button id="gestureBtn" type="button" aria-pressed="false">开启摄像头手势</button>
+        <button id="snowBtn" type="button" aria-pressed="true">飘雪</button>
+        <button id="musicBtn" type="button" aria-pressed="false">♪ 圣诞音乐</button>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        'use strict';
+
+        var canvas = document.getElementById('scene');
+        var ctx = canvas.getContext('2d');
+        var hint = document.getElementById('hint');
+        var scatterBtn = document.getElementById('scatterBtn');
+        var snowBtn = document.getElementById('snowBtn');
+        var gestureBtn = document.getElementById('gestureBtn');
+        var gestureStatus = document.getElementById('gestureStatus');
+        var preview = document.getElementById('preview');
+        var camVideo = document.getElementById('camVideo');
+        var camOverlay = document.getElementById('camOverlay');
+        var camCtx = camOverlay.getContext('2d');
+        var musicBtn = document.getElementById('musicBtn');
+        var gestureMeter = document.getElementById('gestureMeter');
+        var gestureMeterFill = document.getElementById('gestureMeterFill');
+        var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        var W = 0, H = 0, DPR = 1;
+        var bgGradient = null, moonHaloGradient = null;
+        var moonX = 0, moonY = 0, moonR = 20;
+        var treeCX = 0, treeTop = 0, treeH = 0;
+        var ASPECT = 0.70; // tree width / tree height, tree coords are isotropic (unit = treeH)
+
+        // ---------- glow sprites (pre-rendered, far faster than shadowBlur) ----------
+        var spriteCache = {};
+        function sprite(color) {
+          if (spriteCache[color]) return spriteCache[color];
+          var s = 64;
+          var c = document.createElement('canvas');
+          c.width = s; c.height = s;
+          var g = c.getContext('2d');
+          var grad = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+          grad.addColorStop(0, 'rgba(255,255,255,0.95)');
+          grad.addColorStop(0.1, color);
+          grad.addColorStop(0.42, hexA(color, 0.34));
+          grad.addColorStop(1, hexA(color, 0));
+          g.fillStyle = grad;
+          g.fillRect(0, 0, s, s);
+          spriteCache[color] = c;
+          return c;
+        }
+        function hexA(hex, a) {
+          var n = parseInt(hex.slice(1), 16);
+          return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+        }
+
+        var GREENS = ['#17a34a', '#22b45e', '#0d7a3e', '#3ecf6e', '#128a4c', '#5cc96f', '#0a6b4f', '#7fe0a8'];
+        var GOLD = '#ffd76a';
+        var ORNAMENTS = ['#ff4d6d', '#ff7ab8', '#ff4d6d', '#b07aff', '#ffd76a', '#ffd76a', '#ff9a3d', '#6aa8ff'];
+
+        function pick(arr) { return arr[(Math.random() * arr.length) | 0]; }
+        function rand(a, b) { return a + Math.random() * (b - a); }
+
+        // Half-width of the foliage at height y (0 top .. 1 bottom), with tiered branch steps.
+        function halfWidth(y) {
+          var tiers = 6;
+          var tierBottom = Math.min(1, (Math.floor(y * tiers) + 1) / tiers);
+          var yeff = 0.55 * y + 0.45 * tierBottom;
+          return (ASPECT / 2) * (0.09 + 0.91 * Math.pow(yeff, 0.92));
+        }
+
+        // ---------- particle generation ----------
+        var particles = [];
+
+        function addParticle(nx, ny, color, size, alpha, kind) {
+          particles.push({
+            nx: nx, ny: ny,
+            sx: Math.random(), sy: Math.random(),
+            x: 0, y: 0, vx: 0, vy: 0,
+            color: color, img: sprite(color),
+            size: size, alpha: alpha, kind: kind,
+            phase: Math.random() * Math.PI * 2,
+            twSpeed: rand(1.2, 3.4),
+            driftSpeed: rand(0.15, 0.5),
+            delay: Math.random(),
+            flow: 0,
+            halo: kind === 'garland' || kind === 'ornament' || kind === 'star' || color === GOLD,
+            drawSize: 0, drawAlpha: 0,
+            stiff: kind === 'star' ? rand(0.08, 0.12) : rand(0.045, 0.095)
+          });
+        }
+
+        function buildParticles() {
+          particles = [];
+          var area = W * H;
+          var cores = navigator.hardwareConcurrency || 4;
+          var cap = W < 700 ? 5200 : 6800;
+          if (cores <= 4) cap = Math.min(cap, 4600);
+          if (navigator.deviceMemory && navigator.deviceMemory <= 4) cap = Math.min(cap, 4600);
+          var N = Math.round(Math.max(3400, Math.min(cap, area / 78)));
+          var i, y, x, hw;
+
+          // Foliage — green body with gold tips, brighter near the silhouette edge.
+          var nFoliage = Math.round(N * 0.60);
+          for (i = 0; i < nFoliage; i++) {
+            y = Math.sqrt(Math.random()); // density grows with width
+            hw = halfWidth(y);
+            var edge = Math.random() < 0.16;
+            var u = Math.random() * 2 - 1;
+            if (edge) u = (u < 0 ? -1 : 1) * rand(0.9, 1.02);
+            else u = (u < 0 ? -1 : 1) * Math.pow(Math.abs(u), 0.82);
+            x = u * hw;
+            var yy = y + Math.abs(u) * Math.abs(u) * 0.028; // branch droop at edges
+            var goldTip = edge ? Math.random() < 0.4 : Math.random() < 0.09;
+            var color = goldTip ? GOLD : pick(GREENS);
+            addParticle(x, yy, color, rand(0.95, 1.95), rand(0.46, 0.88), 'foliage');
+          }
+
+          // Garland — two spirals of warm lights winding around the cone;
+          // each bulb keeps its position along the strand so a brightness
+          // wave can travel down the tree like real string lights.
+          var nGarland = Math.round(N * 0.15);
+          for (i = 0; i < nGarland; i++) {
+            var strand = i % 2;
+            var t = Math.floor(i / 2) / (nGarland / 2) + rand(-0.004, 0.004);
+            y = 0.05 + 0.92 * t;
+            var ang = t * Math.PI * 2 * 5.5 + 0.6 + strand * Math.PI;
+            hw = halfWidth(y);
+            x = Math.cos(ang) * hw * 0.99 + rand(-0.006, 0.006);
+            var front = Math.sin(ang) > -0.25;
+            var gColor = Math.random() < 0.85 ? GOLD : pick(ORNAMENTS);
+            var baseAlpha = front ? rand(0.65, 0.95) : rand(0.2, 0.42);
+            if (strand === 1) baseAlpha *= 0.72;
+            addParticle(x, y + rand(-0.005, 0.005), gColor,
+              rand(1.15, 2.1), baseAlpha, 'garland');
+            particles[particles.length - 1].flow = t + strand * 0.5;
+          }
+
+          // Ornaments — larger colorful baubles.
+          var nOrn = Math.round(N * 0.06);
+          for (i = 0; i < nOrn; i++) {
+            y = 0.08 + 0.9 * Math.sqrt(Math.random());
+            hw = halfWidth(y) * 0.94;
+            x = (Math.random() * 2 - 1) * hw;
+            addParticle(x, y, pick(ORNAMENTS), rand(1.9, 3.0), rand(0.75, 0.95), 'ornament');
+          }
+
+          // Trunk.
+          var nTrunk = Math.round(N * 0.015);
+          for (i = 0; i < nTrunk; i++) {
+            addParticle(rand(-0.034, 0.034), rand(0.99, 1.1),
+              Math.random() < 0.6 ? '#c98a4b' : '#8a5a2e', rand(1.1, 2), rand(0.55, 0.9), 'trunk');
+          }
+
+          // Star on top — points sampled inside a 5-point star polygon.
+          var nStar = Math.max(150, Math.round(N * 0.045));
+          var starCY = -0.035, starR = 0.072;
+          var verts = [];
+          for (i = 0; i < 10; i++) {
+            var a = -Math.PI / 2 + i * Math.PI / 5;
+            var r = i % 2 === 0 ? starR : starR * 0.46;
+            verts.push([Math.cos(a) * r, starCY + Math.sin(a) * r]);
+          }
+          for (i = 0; i < nStar; i++) {
+            var sx, sy;
+            if (Math.random() < 0.45) {
+              // along the outline, for a crisp star edge
+              var seg = (Math.random() * 10) | 0;
+              var f = Math.random();
+              var v1 = verts[seg], v2 = verts[(seg + 1) % 10];
+              sx = v1[0] + (v2[0] - v1[0]) * f + rand(-0.003, 0.003);
+              sy = v1[1] + (v2[1] - v1[1]) * f + rand(-0.003, 0.003);
+            } else {
+              var seg2 = (Math.random() * 10) | 0;
+              var w1 = verts[seg2], w2 = verts[(seg2 + 1) % 10];
+              var r1 = Math.random(), r2 = Math.random();
+              if (r1 + r2 > 1) { r1 = 1 - r1; r2 = 1 - r2; }
+              sx = r1 * w1[0] + r2 * w2[0];
+              sy = starCY + r1 * (w1[1] - starCY) + r2 * (w2[1] - starCY);
+            }
+            addParticle(sx, sy, Math.random() < 0.15 ? '#fff3cf' : GOLD,
+              rand(1.1, 2.0), rand(0.8, 0.98), 'star');
+          }
+
+          // Gift boxes at the base, with ribbon crosses.
+          var gifts = [
+            { cx: -0.235, cy: 1.115, w: 0.17, h: 0.11, color: '#ff4d6d' },
+            { cx: 0.145, cy: 1.125, w: 0.20, h: 0.13, color: '#2fb8a6' },
+            { cx: -0.015, cy: 1.135, w: 0.135, h: 0.095, color: '#b07aff' },
+            { cx: 0.315, cy: 1.105, w: 0.115, h: 0.085, color: '#ffb03d' }
+          ];
+          var nGift = Math.round(N * 0.07);
+          for (i = 0; i < nGift; i++) {
+            var gift = gifts[(Math.random() * gifts.length) | 0];
+            var gx, gy, gCol;
+            var roll = Math.random();
+            if (roll < 0.3) { // ribbon
+              if (Math.random() < 0.5) { gx = gift.cx + rand(-0.008, 0.008); gy = gift.cy + rand(-gift.h / 2, gift.h / 2); }
+              else { gx = gift.cx + rand(-gift.w / 2, gift.w / 2); gy = gift.cy + rand(-0.008, 0.008); }
+              gCol = Math.random() < 0.7 ? GOLD : '#fff3cf';
+            } else {
+              gx = gift.cx + rand(-gift.w / 2, gift.w / 2);
+              gy = gift.cy + rand(-gift.h / 2, gift.h / 2);
+              gCol = gift.color;
+            }
+            addParticle(gx, gy, gCol, rand(1.0, 1.8), rand(0.55, 0.88), 'gift');
+          }
+
+          // Ground sparkle.
+          var nGround = Math.round(N * 0.05);
+          for (i = 0; i < nGround; i++) {
+            var gu = (Math.random() + Math.random() + Math.random()) / 3 * 2 - 1;
+            addParticle(gu * 0.48, 1.175 + Math.random() * 0.035,
+              Math.random() < 0.6 ? GOLD : '#cfe6ff', rand(0.9, 1.8), rand(0.3, 0.75), 'ground');
+          }
+        }
+
+        // ---------- background stars & snow ----------
+        var bgStars = [];
+        var snow = [];
+        var snowOn = true;
+
+        function buildAmbient() {
+          bgStars = [];
+          var nStars = Math.round(Math.max(120, Math.min(260, W * H / 5200)));
+          for (var i = 0; i < nStars; i++) {
+            bgStars.push({
+              x: Math.random(), y: Math.random() * 0.92,
+              r: rand(0.5, 1.6), phase: Math.random() * Math.PI * 2,
+              speed: rand(0.6, 2.2)
+            });
+          }
+          snow = [];
+          var nSnow = reducedMotion ? 60 : Math.round(Math.max(90, Math.min(190, W / 4.5)));
+          for (var j = 0; j < nSnow; j++) {
+            var depth = Math.random(); // 0 far .. 1 near
+            snow.push({
+              x: Math.random() * W, y: Math.random() * H,
+              r: 0.7 + depth * 1.9, vy: 18 + depth * 58,
+              sway: 6 + depth * 26, phase: Math.random() * Math.PI * 2,
+              alpha: 0.22 + depth * 0.58, depth: depth
+            });
+          }
+        }
+
+        // ---------- layout ----------
+        function layout() {
+          var dprCap = window.innerWidth < 700 ? 1.8 : 2;
+          if ((navigator.hardwareConcurrency || 4) <= 4) dprCap = Math.min(dprCap, 1.6);
+          DPR = Math.min(window.devicePixelRatio || 1, dprCap);
+          W = window.innerWidth;
+          H = window.innerHeight;
+          canvas.width = Math.round(W * DPR);
+          canvas.height = Math.round(H * DPR);
+          ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+          treeCX = W / 2;
+          treeTop = Math.max(148, Math.min(H * 0.205, 215));
+          treeH = Math.min(H * 0.62, W * 1.34, (H - 168 - treeTop) / 1.21);
+          treeH = Math.max(treeH, 240);
+          bgGradient = ctx.createRadialGradient(W * 0.5, H * 0.34, 0, W * 0.5, H * 0.5, Math.max(W, H) * 0.85);
+          bgGradient.addColorStop(0, '#0d2a63');
+          bgGradient.addColorStop(0.45, '#071a42');
+          bgGradient.addColorStop(1, '#02081f');
+          moonX = W * 0.87; moonY = W < 560 ? H * 0.17 : H * 0.105;
+          moonR = Math.max(15, Math.min(W, H) * 0.036);
+          moonHaloGradient = ctx.createRadialGradient(moonX, moonY, moonR * 0.4, moonX, moonY, moonR * 4.2);
+          moonHaloGradient.addColorStop(0, 'rgba(220,235,255,0.30)');
+          moonHaloGradient.addColorStop(1, 'rgba(220,235,255,0)');
+        }
+
+        // ---------- interaction state ----------
+        var scatterAmount = reducedMotion ? 0 : 1; // intro: gather from starfield
+        var scatterTarget = 0;
+        var scatterVel = 0; // spring velocity, gives the gather a soft overshoot
+        var qualityScale = 1; // adaptive: drops on slow frames, recovers when fast
+        var frameMsAvg = 16, qualityFrames = 0;
+        var lastTapAt = 0, lastTapX = 0, lastTapY = 0;
+        var holdScatter = false;
+        var pointerDown = false;
+        var pointerX = -9999, pointerY = -9999;
+        var downX = 0, downY = 0, dragDist = 0;
+        var interacted = false;
+
+        // gesture (camera hand tracking) state
+        var gestureActive = false;
+        var gestureStarting = false;
+        var gestureTarget = 0;      // 0 = fist / gathered, 1 = open palm / scattered
+        var gestureOpen = 0;        // smoothed palm openness 0..1
+        var handPresent = false;
+        var handX = -9999, handY = -9999;
+        var lastHandSeen = 0;
+        var gestureCategory = '';
+        var gestureState = 'none'; // hysteresis state: open / fist / mid
+        var rawOpenBuffer = [];
+        var pendingCategory = '', pendingSince = 0;
+
+        function burst(strength) {
+          var cy = treeTop + treeH * 0.55;
+          for (var i = 0; i < particles.length; i++) {
+            var p = particles[i];
+            var dx = p.x - treeCX, dy = p.y - cy;
+            var d = Math.sqrt(dx * dx + dy * dy) || 1;
+            var sp = strength * rand(0.4, 1.5);
+            // radial push + tangential swirl
+            p.vx += (dx / d) * sp - (dy / d) * sp * 0.55;
+            p.vy += (dy / d) * sp + (dx / d) * sp * 0.55 - strength * 0.25;
+          }
+        }
+
+        function setHoldScatter(on) {
+          if (on === holdScatter) return;
+          holdScatter = on;
+          scatterBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+          scatterBtn.textContent = on ? '聚回圣诞树' : '散开星空';
+          if (on && scatterAmount < 0.4) burst(2.6);
+        }
+
+        scatterBtn.addEventListener('click', function () {
+          interacted = true;
+          hint.classList.add('faded');
+          setHoldScatter(!holdScatter);
+        });
+        snowBtn.addEventListener('click', function () {
+          snowOn = !snowOn;
+          snowBtn.setAttribute('aria-pressed', snowOn ? 'true' : 'false');
+        });
+        window.addEventListener('keydown', function (e) {
+          if (e.code === 'Space' && e.target === document.body) {
+            e.preventDefault();
+            setHoldScatter(!holdScatter);
+          }
+        });
+
+        canvas.addEventListener('pointerdown', function (e) {
+          var nowTap = performance.now();
+          if (nowTap - lastTapAt < 340 &&
+              Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 60) {
+            burst(3.1); // double-tap bloom, springs back on its own
+            interacted = true;
+            hint.classList.add('faded');
+            lastTapAt = 0;
+          } else {
+            lastTapAt = nowTap; lastTapX = e.clientX; lastTapY = e.clientY;
+          }
+          pointerDown = true;
+          pointerX = downX = e.clientX;
+          pointerY = downY = e.clientY;
+          dragDist = 0;
+          canvas.setPointerCapture(e.pointerId);
+        });
+        canvas.addEventListener('pointermove', function (e) {
+          pointerX = e.clientX;
+          pointerY = e.clientY;
+          if (pointerDown) {
+            dragDist = Math.max(dragDist,
+              Math.hypot(e.clientX - downX, e.clientY - downY));
+            if (dragDist > 24 && !interacted) {
+              interacted = true;
+              hint.classList.add('faded');
+            }
+            if (dragDist > 24 && scatterAmount < 0.25 && !holdScatter) burst(1.6);
+          }
+        });
+        function endPointer() {
+          pointerDown = false;
+          dragDist = 0;
+        }
+        canvas.addEventListener('pointerup', endPointer);
+        canvas.addEventListener('pointercancel', endPointer);
+        canvas.addEventListener('pointerleave', function () {
+          if (!pointerDown) { pointerX = -9999; pointerY = -9999; }
+        });
+        canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+        function applyVortex(p, cx, cy, radius, strength, swirl, step) {
+          var dx = p.x - cx, dy = p.y - cy;
+          var d2 = dx * dx + dy * dy;
+          if (d2 >= radius * radius || d2 <= 0.01) return;
+          var d = Math.sqrt(d2);
+          var force = (1 - d / radius) * strength * step;
+          p.vx += (dx / d) * force - (dy / d) * force * swirl;
+          p.vy += (dy / d) * force + (dx / d) * force * swirl;
+        }
+
+        // ---------- camera gesture control (MediaPipe Hands, loaded on demand) ----------
+        var camStream = null;
+        var handsModel = null;
+        var gestureRaf = 0;
+        var lastSendAt = 0;
+        var sendingFrame = false;
+        var HAND_LINKS = [
+          [0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
+          [9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]
+        ];
+        var FINGERS = [[8,5],[12,9],[16,13],[20,17]]; // [tip, knuckle] per finger
+
+        function setGestureStatus(text, category) {
+          if (category !== undefined) {
+            if (category === gestureCategory) return;
+            gestureCategory = category;
+          }
+          gestureStatus.textContent = text;
+        }
+
+        function loadScript(src) {
+          return new Promise(function (resolve, reject) {
+            var s = document.createElement('script');
+            s.src = src;
+            s.onload = resolve;
+            s.onerror = function () { reject(new Error('load failed: ' + src)); };
+            document.head.appendChild(s);
+          });
+        }
+
+        function ensureHandsModel() {
+          if (handsModel) return Promise.resolve(handsModel);
+          var bases = [
+            'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/',
+            'https://unpkg.com/@mediapipe/hands@0.4.1675469240/'
+          ];
+          var attempt = function (i) {
+            if (i >= bases.length) return Promise.reject(new Error('model CDN unreachable'));
+            var base = bases[i];
+            var ready = window.Hands ? Promise.resolve() : loadScript(base + 'hands.js');
+            return ready.then(function () {
+              var hands = new window.Hands({
+                locateFile: function (file) { return base + file; }
+              });
+              hands.setOptions({
+                maxNumHands: 1,
+                modelComplexity: (window.innerWidth > 768 && (navigator.hardwareConcurrency || 4) >= 6) ? 1 : 0,
+                minDetectionConfidence: 0.5,
+                minTrackingConfidence: 0.45
+              });
+              hands.onResults(onHandResults);
+              return hands.initialize().then(function () {
+                handsModel = hands;
+                return hands;
+              });
+            }).catch(function () { return attempt(i + 1); });
+          };
+          return attempt(0);
+        }
+
+        function dist2d(a, b) {
+          var dx = a.x - b.x, dy = a.y - b.y;
+          return Math.sqrt(dx * dx + dy * dy);
+        }
+
+        function setGestureStatusStable(text, category) {
+          if (category === gestureCategory) { pendingCategory = ''; return; }
+          var nowMs = performance.now();
+          if (pendingCategory !== category) {
+            pendingCategory = category;
+            pendingSince = nowMs;
+            return;
+          }
+          if (nowMs - pendingSince >= 180) {
+            pendingCategory = '';
+            setGestureStatus(text, category);
+          }
+        }
+
+        function onHandResults(results) {
+          var ow = camOverlay.width, oh = camOverlay.height;
+          camCtx.clearRect(0, 0, ow, oh);
+          var lm = results.multiHandLandmarks && results.multiHandLandmarks[0];
+          if (!lm) {
+            // grace period: brief detection flicker keeps the last state
+            if (handPresent && performance.now() - lastHandSeen > 750) {
+              handPresent = false;
+              gestureState = 'none';
+              preview.removeAttribute('data-state');
+              setGestureStatus('未检测到手 · 把手放到镜头前，张开散开、握拳聚拢', 'nohand');
+            }
+            return;
+          }
+          handPresent = true;
+          lastHandSeen = performance.now();
+
+          // palm openness: fingertip distance from wrist vs knuckle distance
+          var wrist = lm[0];
+          var score = 0;
+          for (var i = 0; i < FINGERS.length; i++) {
+            var tipD = dist2d(lm[FINGERS[i][0]], wrist);
+            var knuckleD = dist2d(lm[FINGERS[i][1]], wrist) || 0.001;
+            var ratio = tipD / knuckleD; // ~0.9-1.1 folded, ~1.6-1.9 extended
+            score += Math.max(0, Math.min(1, (ratio - 1.08) / 0.5));
+          }
+          var rawOpen = score / FINGERS.length;
+          // median-of-5 kills single-frame spikes, then adaptive smoothing
+          rawOpenBuffer.push(rawOpen);
+          if (rawOpenBuffer.length > 5) rawOpenBuffer.shift();
+          var sorted = rawOpenBuffer.slice().sort(function (a, b) { return a - b; });
+          var medianOpen = sorted[Math.floor(sorted.length / 2)];
+          var delta = medianOpen - gestureOpen;
+          gestureOpen += delta * (Math.abs(delta) > 0.35 ? 0.55 : 0.34);
+          gestureOpen = Math.max(0, Math.min(1, gestureOpen));
+          gestureTarget = gestureOpen * gestureOpen * (3 - 2 * gestureOpen);
+          gestureMeterFill.style.width = Math.round(gestureOpen * 100) + '%';
+
+          // hysteresis: enter/exit thresholds differ so the state can't chatter
+          if (gestureState !== 'open' && gestureOpen > 0.66) {
+            gestureState = 'open';
+            if (scatterAmount < 0.4) burst(2.4);
+          } else if (gestureState === 'open' && gestureOpen < 0.5) {
+            gestureState = 'mid';
+          }
+          if (gestureState !== 'fist' && gestureOpen < 0.24) gestureState = 'fist';
+          else if (gestureState === 'fist' && gestureOpen > 0.38) gestureState = 'mid';
+
+          // palm position (mirrored to match the preview / feel natural)
+          var px = (1 - lm[9].x) * W;
+          var py = lm[9].y * H;
+          if (handX < -1000) { handX = px; handY = py; }
+          var handDelta = Math.hypot(px - handX, py - handY);
+          var handEase = handDelta > 140 ? 0.65 : 0.42;
+          handX += (px - handX) * handEase;
+          handY += (py - handY) * handEase;
+
+          if (gestureState === 'open') {
+            preview.setAttribute('data-state', 'open');
+            setGestureStatusStable('已识别：张开手掌 · 粒子散开成满天星', 'open');
+          } else if (gestureState === 'fist') {
+            preview.setAttribute('data-state', 'fist');
+            setGestureStatusStable('已识别：握拳 · 粒子聚回圣诞树', 'fist');
+          } else {
+            preview.removeAttribute('data-state');
+            setGestureStatusStable('手势识别中 · 张开手掌散开，握拳聚拢', 'mid');
+          }
+
+          // draw the hand skeleton on the preview (mirrored like the video)
+          camCtx.strokeStyle = 'rgba(255,215,130,0.85)';
+          camCtx.lineWidth = 2;
+          camCtx.beginPath();
+          for (i = 0; i < HAND_LINKS.length; i++) {
+            var a = lm[HAND_LINKS[i][0]], b = lm[HAND_LINKS[i][1]];
+            camCtx.moveTo((1 - a.x) * ow, a.y * oh);
+            camCtx.lineTo((1 - b.x) * ow, b.y * oh);
+          }
+          camCtx.stroke();
+          camCtx.fillStyle = '#ffd76a';
+          for (i = 0; i < lm.length; i++) {
+            camCtx.beginPath();
+            camCtx.arc((1 - lm[i].x) * ow, lm[i].y * oh, 3, 0, Math.PI * 2);
+            camCtx.fill();
+          }
+        }
+
+        function gestureLoop(now) {
+          if (!gestureActive) return;
+          gestureRaf = requestAnimationFrame(gestureLoop);
+          if (sendingFrame || now - lastSendAt < 24) return;
+          if (camVideo.readyState < 2) return;
+          lastSendAt = now;
+          sendingFrame = true;
+          handsModel.send({ image: camVideo }).then(function () {
+            sendingFrame = false;
+          }).catch(function () { sendingFrame = false; });
+        }
+
+        function stopGesture(message) {
+          gestureActive = false;
+          gestureStarting = false;
+          handPresent = false;
+          gestureTarget = 0;
+          gestureOpen = 0;
+          gestureState = 'none';
+          rawOpenBuffer = [];
+          pendingCategory = '';
+          gestureMeter.hidden = true;
+          gestureMeterFill.style.width = '0%';
+          preview.removeAttribute('data-state');
+          handX = -9999; handY = -9999;
+          cancelAnimationFrame(gestureRaf);
+          if (camStream) {
+            camStream.getTracks().forEach(function (track) { track.stop(); });
+            camStream = null;
+          }
+          camVideo.srcObject = null;
+          preview.hidden = true;
+          gestureBtn.disabled = false;
+          gestureBtn.textContent = '开启摄像头手势';
+          gestureBtn.setAttribute('aria-pressed', 'false');
+          gestureCategory = '';
+          gestureStatus.textContent = message ||
+            '手势控制需开启摄像头 · 画面仅在本机识别，不上传';
+        }
+
+        function startGesture() {
+          if (gestureStarting || gestureActive) return;
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            setGestureStatus('当前环境不支持摄像头 · 已用触摸/鼠标控制，页面照常可用');
+            return;
+          }
+          gestureStarting = true;
+          gestureBtn.disabled = true;
+          gestureBtn.textContent = '正在开启摄像头…';
+          setGestureStatus('正在请求摄像头权限 · 画面仅在本机识别，不上传');
+          navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+            audio: false
+          }).then(function (stream) {
+            camStream = stream;
+            camVideo.srcObject = stream;
+            preview.hidden = false;
+            setGestureStatus('摄像头已开启 · 正在加载手势识别模型…');
+            return camVideo.play().catch(function () {});
+          }).then(function () {
+            return ensureHandsModel();
+          }).then(function () {
+            if (!camStream) return; // stopped while loading
+            gestureStarting = false;
+            gestureActive = true;
+            lastHandSeen = performance.now();
+            gestureBtn.disabled = false;
+            gestureBtn.textContent = '关闭摄像头手势';
+            gestureBtn.setAttribute('aria-pressed', 'true');
+            gestureMeter.hidden = false;
+            interacted = true;
+            hint.classList.add('faded');
+            gestureCategory = '';
+            setGestureStatus('手势已开启 · 把手放到镜头前，张开散开、握拳聚拢', 'ready');
+            gestureRaf = requestAnimationFrame(gestureLoop);
+          }).catch(function (err) {
+            var name = err && err.name;
+            var message;
+            if (name === 'NotAllowedError' || name === 'SecurityError') {
+              message = '摄像头权限被拒绝 · 已切换为触摸/鼠标控制，页面照常可用';
+            } else if (name === 'NotFoundError' || name === 'OverconstrainedError') {
+              message = '未找到可用摄像头 · 已切换为触摸/鼠标控制，页面照常可用';
+            } else if (name === 'NotReadableError') {
+              message = '摄像头被其他应用占用 · 已切换为触摸/鼠标控制，页面照常可用';
+            } else {
+              message = '手势模型加载失败（网络问题）· 已切换为触摸/鼠标控制，页面照常可用';
+            }
+            stopGesture(message);
+          });
+        }
+
+        gestureBtn.addEventListener('click', function () {
+          if (gestureActive) {
+            stopGesture('手势已关闭 · 可用触摸/鼠标控制，或再次开启摄像头手势');
+          } else {
+            startGesture();
+          }
+        });
+
+
+        // ---------- Christmas music: soft music-box bells, generated live ----------
+        var audioCtx = null, masterGain = null, musicTimer = null;
+        var musicPlaying = false;
+        var noteIndex = 0, nextNoteTime = 0;
+        var bassIndex = 0, nextBassTime = 0;
+        var BEAT = 0.40; // ~150bpm eighth-note feel for Jingle Bells
+        // [midi, beats] — Jingle Bells chorus, 0 = rest
+        var MELODY = [
+          [64,1],[64,1],[64,2],[64,1],[64,1],[64,2],
+          [64,1],[67,1],[60,1.5],[62,0.5],[64,4],
+          [65,1],[65,1],[65,1.5],[65,0.5],[65,1],[64,1],[64,0.5],[64,0.5],
+          [64,1],[62,1],[62,1],[64,1],[62,2],[67,2],
+          [64,1],[64,1],[64,2],[64,1],[64,1],[64,2],
+          [64,1],[67,1],[60,1.5],[62,0.5],[64,4],
+          [65,1],[65,1],[65,1.5],[65,0.5],[65,1],[64,1],[64,0.5],[64,0.5],
+          [67,1],[67,1],[65,1],[62,1],[60,4],[0,4]
+        ];
+        var CHORDS = [ // C  G  Am  F  C  G  C  G  (root midi + triad)
+          { root: 48, triad: [60, 64, 67] }, { root: 43, triad: [59, 62, 67] },
+          { root: 45, triad: [57, 60, 64] }, { root: 41, triad: [53, 57, 60] },
+          { root: 48, triad: [60, 64, 67] }, { root: 43, triad: [59, 62, 67] },
+          { root: 48, triad: [60, 64, 67] }, { root: 43, triad: [59, 62, 67] }
+        ];
+        function midiFreq(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+        function playBell(midi, when, vol) {
+          var freq = midiFreq(midi);
+          var gain = audioCtx.createGain();
+          gain.gain.setValueAtTime(0, when);
+          gain.gain.linearRampToValueAtTime(vol, when + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0001, when + 1.6);
+          gain.connect(masterGain);
+          var osc = audioCtx.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.value = freq;
+          osc.connect(gain);
+          osc.start(when); osc.stop(when + 1.7);
+          var harmGain = audioCtx.createGain();
+          harmGain.gain.setValueAtTime(0, when);
+          harmGain.gain.linearRampToValueAtTime(vol * 0.28, when + 0.008);
+          harmGain.gain.exponentialRampToValueAtTime(0.0001, when + 0.7);
+          harmGain.connect(masterGain);
+          var harm = audioCtx.createOscillator();
+          harm.type = 'sine';
+          harm.frequency.value = freq * 2.76; // music-box inharmonic partial
+          harm.connect(harmGain);
+          harm.start(when); harm.stop(when + 0.8);
+        }
+        function playSoft(midi, when, dur, vol, type) {
+          var gain = audioCtx.createGain();
+          gain.gain.setValueAtTime(0, when);
+          gain.gain.linearRampToValueAtTime(vol, when + 0.06);
+          gain.gain.setValueAtTime(vol, when + Math.max(0.06, dur - 0.25));
+          gain.gain.linearRampToValueAtTime(0, when + dur);
+          gain.connect(masterGain);
+          var osc = audioCtx.createOscillator();
+          osc.type = type || 'triangle';
+          osc.frequency.value = midiFreq(midi);
+          osc.connect(gain);
+          osc.start(when); osc.stop(when + dur + 0.05);
+        }
+        function scheduleMusic() {
+          var ahead = audioCtx.currentTime + 0.45;
+          while (nextNoteTime < ahead) {
+            var note = MELODY[noteIndex % MELODY.length];
+            if (note[0] > 0) playBell(note[0], nextNoteTime, 0.5);
+            nextNoteTime += note[1] * BEAT;
+            noteIndex++;
+          }
+          while (nextBassTime < ahead) {
+            var chord = CHORDS[bassIndex % CHORDS.length];
+            playSoft(chord.root, nextBassTime, BEAT * 4, 0.16);
+            playSoft(chord.root + 7, nextBassTime + BEAT * 2, BEAT * 2, 0.09);
+            for (var ci = 0; ci < chord.triad.length; ci++) {
+              playSoft(chord.triad[ci], nextBassTime, BEAT * 4, 0.045, 'sine');
+            }
+            nextBassTime += BEAT * 4;
+            bassIndex++;
+          }
+        }
+        function startMusic() {
+          if (!audioCtx) {
+            var AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return false;
+            audioCtx = new AC();
+            masterGain = audioCtx.createGain();
+            masterGain.gain.value = 0;
+            var comp = audioCtx.createDynamicsCompressor();
+            masterGain.connect(comp);
+            comp.connect(audioCtx.destination);
+          }
+          audioCtx.resume();
+          masterGain.gain.cancelScheduledValues(audioCtx.currentTime);
+          masterGain.gain.setValueAtTime(masterGain.gain.value, audioCtx.currentTime);
+          masterGain.gain.linearRampToValueAtTime(0.34, audioCtx.currentTime + 0.8);
+          noteIndex = 0; bassIndex = 0;
+          nextNoteTime = audioCtx.currentTime + 0.08;
+          nextBassTime = nextNoteTime;
+          scheduleMusic();
+          musicTimer = setInterval(scheduleMusic, 120);
+          return true;
+        }
+        function stopMusic() {
+          if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+          if (audioCtx && masterGain) {
+            masterGain.gain.cancelScheduledValues(audioCtx.currentTime);
+            masterGain.gain.setValueAtTime(masterGain.gain.value, audioCtx.currentTime);
+            masterGain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.45);
+            var ctxToSuspend = audioCtx;
+            setTimeout(function () {
+              if (!musicPlaying) ctxToSuspend.suspend();
+            }, 550);
+          }
+        }
+        musicBtn.addEventListener('click', function () {
+          if (musicPlaying) {
+            musicPlaying = false;
+            stopMusic();
+            musicBtn.setAttribute('aria-pressed', 'false');
+            musicBtn.textContent = '♪ 圣诞音乐';
+          } else if (startMusic()) {
+            musicPlaying = true;
+            musicBtn.setAttribute('aria-pressed', 'true');
+            musicBtn.textContent = '♪ 音乐播放中';
+          }
+        });
+        document.addEventListener('visibilitychange', function () {
+          if (!audioCtx || !musicPlaying) return;
+          if (document.hidden) audioCtx.suspend();
+          else audioCtx.resume();
+        });
+
+        // ---------- shooting star ----------
+        var meteor = null;
+        var nextMeteor = performance.now() + rand(3500, 8000);
+
+        // ---------- render ----------
+        var lastTime = performance.now();
+        var startTime = lastTime;
+
+        function frame(now) {
+          requestAnimationFrame(frame);
+          var dt = Math.min((now - lastTime) / 1000, 0.05);
+          lastTime = now;
+          var t = (now - startTime) / 1000;
+          var step = Math.min(dt * 60, 2.2); // frame-rate independent-ish
+
+          // adaptive quality: ease particle draw count down on slow devices
+          frameMsAvg += (Math.min(dt * 1000, 100) - frameMsAvg) * 0.05;
+          if (++qualityFrames >= 90) {
+            qualityFrames = 0;
+            if (frameMsAvg > 26 && qualityScale > 0.55) qualityScale = Math.max(0.55, qualityScale - 0.15);
+            else if (frameMsAvg < 15.5 && qualityScale < 1) qualityScale = Math.min(1, qualityScale + 0.1);
+          }
+
+          // scatter state: drag / open palm to scatter, release / fist to regroup
+          if (gestureActive && !handPresent && now - lastHandSeen > 1100) {
+            gestureTarget = Math.max(0, gestureTarget - dt * 0.55); // hand gone: drift back
+            gestureOpen = Math.max(0, gestureOpen - dt * 0.55);
+            gestureMeterFill.style.width = Math.round(gestureOpen * 100) + '%';
+          }
+          var dragTarget = (pointerDown && dragDist > 24) ? Math.min(1, dragDist / 150) : 0;
+          scatterTarget = Math.max(holdScatter ? 1 : 0, dragTarget, gestureActive ? gestureTarget : 0);
+          if (reducedMotion) {
+            scatterAmount = scatterTarget;
+            scatterVel = 0;
+          } else {
+            // under-damped spring: gathers with a soft elastic overshoot
+            var springK = 30, springC = 8.0;
+            var accel = (scatterTarget - scatterAmount) * springK - scatterVel * springC;
+            scatterVel += accel * dt;
+            scatterVel = Math.max(-3.2, Math.min(3.2, scatterVel));
+            scatterAmount += scatterVel * dt;
+            if (scatterAmount < -0.04) { scatterAmount = -0.04; scatterVel *= 0.4; }
+            if (scatterAmount > 1.06) { scatterAmount = 1.06; scatterVel *= 0.4; }
+            if (Math.abs(scatterTarget - scatterAmount) < 0.001 && Math.abs(scatterVel) < 0.01) {
+              scatterAmount = scatterTarget;
+              scatterVel = 0;
+            }
+          }
+
+          // --- background ---
+          ctx.fillStyle = bgGradient;
+          ctx.fillRect(0, 0, W, H);
+
+          // moon
+          ctx.fillStyle = moonHaloGradient;
+          ctx.beginPath(); ctx.arc(moonX, moonY, moonR * 4.2, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#eef4ff';
+          ctx.beginPath(); ctx.arc(moonX, moonY, moonR, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = 'rgba(180,200,235,0.5)';
+          ctx.beginPath(); ctx.arc(moonX - moonR * 0.35, moonY - moonR * 0.2, moonR * 0.18, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(moonX + moonR * 0.3, moonY + moonR * 0.35, moonR * 0.13, 0, Math.PI * 2); ctx.fill();
+
+          // background stars
+          ctx.globalCompositeOperation = 'lighter';
+          var whiteSprite = sprite('#dbeaff');
+          for (var i = 0; i < bgStars.length; i++) {
+            var s = bgStars[i];
+            var tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * s.speed + s.phase));
+            var sz = s.r * 5 * tw + 2;
+            ctx.globalAlpha = 0.75 * tw;
+            ctx.drawImage(whiteSprite, s.x * W - sz / 2, s.y * H - sz / 2, sz, sz);
+          }
+          ctx.globalAlpha = 1;
+
+          // shooting star
+          if (!reducedMotion && !meteor && now > nextMeteor) {
+            meteor = {
+              x: rand(W * 0.25, W * 0.85), y: rand(H * 0.05, H * 0.25),
+              vx: rand(260, 420) * (Math.random() < 0.5 ? -1 : 1), vy: rand(140, 220),
+              life: 0, ttl: rand(0.8, 1.2)
+            };
+          }
+          if (meteor) {
+            meteor.life += dt;
+            meteor.x += meteor.vx * dt;
+            meteor.y += meteor.vy * dt;
+            var mProg = meteor.life / meteor.ttl;
+            var mf = Math.sin(Math.min(1, mProg) * Math.PI); // fade in and out
+            if (mProg >= 1) { meteor = null; nextMeteor = now + rand(5500, 12000); }
+            else {
+              var tailLen = 0.16 + 0.14 * mf;
+              var tailX = meteor.x - meteor.vx * tailLen, tailY = meteor.y - meteor.vy * tailLen;
+              var mg = ctx.createLinearGradient(meteor.x, meteor.y, tailX, tailY);
+              mg.addColorStop(0, 'rgba(255,255,255,' + (0.95 * mf) + ')');
+              mg.addColorStop(0.35, 'rgba(190,220,255,' + (0.45 * mf) + ')');
+              mg.addColorStop(1, 'rgba(160,200,255,0)');
+              ctx.strokeStyle = mg;
+              ctx.lineCap = 'round';
+              ctx.lineWidth = 3.2;
+              ctx.globalAlpha = 0.35 * mf;
+              ctx.beginPath(); ctx.moveTo(meteor.x, meteor.y); ctx.lineTo(tailX, tailY); ctx.stroke();
+              ctx.globalAlpha = 1;
+              ctx.lineWidth = 1.7;
+              ctx.beginPath(); ctx.moveTo(meteor.x, meteor.y); ctx.lineTo(tailX, tailY); ctx.stroke();
+              var headSize = 15 * mf + 4;
+              ctx.globalAlpha = 0.9 * mf;
+              ctx.drawImage(whiteSprite, meteor.x - headSize / 2, meteor.y - headSize / 2, headSize, headSize);
+              ctx.globalAlpha = 1;
+            }
+          }
+          ctx.globalCompositeOperation = 'source-over';
+
+          // snowy hills
+          var groundY = treeTop + treeH * 1.19;
+          ctx.fillStyle = '#0a2150';
+          ctx.beginPath();
+          ctx.ellipse(W * 0.12, H + H * 0.06, W * 0.62, H * 0.16, 0, Math.PI, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#0d2a63';
+          ctx.beginPath();
+          ctx.ellipse(W * 0.92, H + H * 0.07, W * 0.58, H * 0.15, 0, Math.PI, Math.PI * 2);
+          ctx.fill();
+
+          // warm glow pool under the tree (fades as particles scatter)
+          var gathered = 1 - scatterAmount;
+          var poolR = treeH * 0.52;
+          var pool = ctx.createRadialGradient(treeCX, groundY, 0, treeCX, groundY, poolR);
+          pool.addColorStop(0, 'rgba(255,205,110,' + (0.30 * gathered + 0.05) + ')');
+          pool.addColorStop(0.55, 'rgba(90,220,150,' + (0.13 * gathered) + ')');
+          pool.addColorStop(1, 'rgba(90,220,150,0)');
+          ctx.save();
+          ctx.translate(treeCX, groundY);
+          ctx.scale(1, 0.26);
+          ctx.translate(-treeCX, -groundY);
+          ctx.fillStyle = pool;
+          ctx.beginPath(); ctx.arc(treeCX, groundY, poolR, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+
+          // --- tree particles ---
+          var sway = reducedMotion ? 0 : Math.sin(t * 0.7) * treeH * 0.004;
+          var scale = treeH / 500;
+          var drawLimit = qualityScale * 100;
+          ctx.globalCompositeOperation = 'lighter';
+
+          for (i = 0; i < particles.length; i++) {
+            var p = particles[i];
+            // per-particle stagger: low-delay particles lead the transition
+            var local = scatterAmount * 1.45 - p.delay * 0.45;
+            local = local < 0 ? 0 : local > 1 ? 1 : local;
+            local = local * local * (3 - 2 * local); // smoothstep
+
+            var treeX = treeCX + p.nx * treeH + sway * (1 - p.ny * 0.6);
+            var treeY = treeTop + p.ny * treeH;
+            var scatX = (p.sx + 0.018 * Math.sin(t * p.driftSpeed + p.phase)) * W;
+            var scatY = (p.sy + 0.018 * Math.cos(t * p.driftSpeed * 0.8 + p.phase * 1.7)) * H;
+            var tx = treeX + (scatX - treeX) * local;
+            var ty = treeY + (scatY - treeY) * local;
+
+            // spring toward target
+            p.vx += (tx - p.x) * p.stiff * step;
+            p.vy += (ty - p.y) * p.stiff * step;
+
+            // pointer / hand stir the particles with a swirling repulsion
+            if (pointerX > -1000) {
+              applyVortex(p, pointerX, pointerY, pointerDown ? 170 : 95,
+                pointerDown ? 2.4 : 0.55, pointerDown ? 0.8 : 0.25, step);
+            }
+            if (gestureActive && handPresent) {
+              applyVortex(p, handX, handY, 195, 2.1, 0.85, step);
+            }
+
+            var damp = Math.pow(0.815, step);
+            p.vx *= damp; p.vy *= damp;
+            if (p.vx > 30) p.vx = 30; else if (p.vx < -30) p.vx = -30;
+            if (p.vy > 30) p.vy = 30; else if (p.vy < -30) p.vy = -30;
+            p.x += p.vx * step;
+            p.y += p.vy * step;
+
+            if (((i * 37) % 100) >= drawLimit) { p.drawSize = 0; continue; }
+
+            // twinkle, with kind-specific life:
+            // garland bulbs brighten as a wave travels down the strand,
+            // ornaments flash a sharp sparkle now and then.
+            var twk = 0.72 + 0.42 * Math.sin(t * p.twSpeed + p.phase);
+            var bright = 0.65 + 0.45 * twk;
+            var sizeMul = 1;
+            if (p.kind === 'garland') {
+              var wave = 0.5 + 0.5 * Math.sin(t * 3.4 - p.flow * 16);
+              wave = wave * wave;
+              bright *= 0.72 + 0.62 * wave;
+              sizeMul = 0.9 + 0.35 * wave;
+            } else if (p.kind === 'ornament') {
+              var flashBase = Math.sin(t * p.twSpeed * 0.65 + p.phase);
+              var flash = flashBase > 0 ? Math.pow(flashBase, 10) : 0;
+              bright *= 0.85 + 0.9 * flash;
+              sizeMul = 1 + 0.55 * flash;
+              p.flash = flash;
+            } else if (p.kind === 'star') {
+              sizeMul = 1.15 + 0.2 * Math.sin(t * 2.2 + p.phase * 0.3);
+              bright *= 0.95 + 0.25 * Math.sin(t * 2.2);
+            }
+            var size = p.size * scale * twk * 5.6 * sizeMul;
+            var alpha = Math.min(1, p.alpha * bright);
+            p.drawSize = size;
+            p.drawAlpha = alpha;
+
+            // soft outer glow for lights, then the bright core
+            if (p.halo) {
+              var haloSize = size * 2.6;
+              ctx.globalAlpha = alpha * 0.16;
+              ctx.drawImage(p.img, p.x - haloSize / 2, p.y - haloSize / 2, haloSize, haloSize);
+            }
+            ctx.globalAlpha = alpha;
+            ctx.drawImage(p.img, p.x - size / 2, p.y - size / 2, size, size);
+
+            // four-point sparkle on the brightest ornament flashes
+            if (p.kind === 'ornament' && p.flash > 0.82) {
+              var ray = size * (0.5 + 0.55 * p.flash);
+              ctx.globalAlpha = Math.min(0.75, (p.flash - 0.82) * 3.2);
+              ctx.strokeStyle = 'rgba(255,246,220,0.85)';
+              ctx.lineWidth = 0.8;
+              ctx.beginPath();
+              ctx.moveTo(p.x - ray, p.y); ctx.lineTo(p.x + ray, p.y);
+              ctx.moveTo(p.x, p.y - ray); ctx.lineTo(p.x, p.y + ray);
+              ctx.stroke();
+            }
+          }
+          ctx.globalAlpha = 1;
+
+          // shimmering reflection of the lights on the snowy ground
+          if (gathered > 0.12) {
+            for (i = 0; i < particles.length; i += 3) {
+              var rp = particles[i];
+              if (!rp.drawSize || rp.y >= groundY) continue;
+              var reflY = groundY + (groundY - rp.y) * 0.16 +
+                Math.sin(t * 2.1 + rp.phase) * 1.6;
+              if (reflY > H - 4) continue;
+              var reflW = rp.drawSize * 1.5;
+              ctx.globalAlpha = rp.drawAlpha * 0.13 * gathered;
+              ctx.drawImage(rp.img, rp.x - reflW / 2, reflY - reflW * 0.16, reflW, reflW * 0.32);
+            }
+            ctx.globalAlpha = 1;
+          }
+
+          // star halo with slowly breathing rays
+          var starX = treeCX + sway, starY = treeTop - 0.035 * treeH;
+          var starPulse = 0.5 + 0.5 * Math.sin(t * 2.2);
+          var haloR = treeH * (0.125 + 0.02 * starPulse) * gathered;
+          if (haloR > 4) {
+            var sg = ctx.createRadialGradient(starX, starY, 0, starX, starY, haloR);
+            sg.addColorStop(0, 'rgba(255,232,170,' + (0.42 * gathered) + ')');
+            sg.addColorStop(0.4, 'rgba(255,215,120,' + (0.16 * gathered) + ')');
+            sg.addColorStop(1, 'rgba(255,205,110,0)');
+            ctx.fillStyle = sg;
+            ctx.beginPath(); ctx.arc(starX, starY, haloR, 0, Math.PI * 2); ctx.fill();
+            var rayLen = treeH * (0.105 + 0.025 * starPulse) * gathered;
+            ctx.strokeStyle = 'rgba(255,238,190,' + (0.42 * gathered * (0.55 + 0.45 * starPulse)) + ')';
+            ctx.lineCap = 'round';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(starX - rayLen, starY); ctx.lineTo(starX + rayLen, starY);
+            ctx.moveTo(starX, starY - rayLen); ctx.lineTo(starX, starY + rayLen);
+            ctx.stroke();
+            ctx.lineWidth = 1.2;
+            var diag = rayLen * 0.55;
+            ctx.beginPath();
+            ctx.moveTo(starX - diag, starY - diag); ctx.lineTo(starX + diag, starY + diag);
+            ctx.moveTo(starX - diag, starY + diag); ctx.lineTo(starX + diag, starY - diag);
+            ctx.stroke();
+          }
+          ctx.globalCompositeOperation = 'source-over';
+
+          // --- snowfall (front layer) ---
+          if (snowOn) {
+            var snowSprite = sprite('#ffffff');
+            var wind = reducedMotion ? 0 :
+              Math.sin(t * 0.32) * 16 + Math.sin(t * 0.87 + 1.3) * 8;
+            var snowLimit = Math.round(snow.length * (0.55 + 0.45 * qualityScale));
+            for (i = 0; i < snowLimit; i++) {
+              var f = snow[i];
+              f.y += f.vy * dt;
+              f.x += (Math.sin(t * (0.7 + f.depth * 0.6) + f.phase) * f.sway +
+                wind * (0.35 + f.depth * 0.85)) * dt;
+              if (f.y > H + 6) { f.y = -6; f.x = Math.random() * W; }
+              if (f.x > W + 6) f.x = -6;
+              if (f.x < -6) f.x = W + 6;
+              var fsz = f.r * 3.8;
+              ctx.globalAlpha = f.alpha * (0.8 + 0.2 * Math.sin(t * 1.7 + f.phase * 2));
+              ctx.drawImage(snowSprite, f.x - fsz / 2, f.y - fsz / 2, fsz, fsz);
+            }
+            ctx.globalAlpha = 1;
+          }
+        }
+
+        function initPositions() {
+          for (var i = 0; i < particles.length; i++) {
+            var p = particles[i];
+            if (reducedMotion) {
+              p.x = treeCX + p.nx * treeH;
+              p.y = treeTop + p.ny * treeH;
+            } else {
+              p.x = p.sx * W;
+              p.y = p.sy * H;
+            }
+          }
+        }
+
+        var resizeTimer = null;
+        window.addEventListener('resize', function () {
+          clearTimeout(resizeTimer);
+          resizeTimer = setTimeout(function () {
+            var oldW = W, oldH = H;
+            layout();
+            buildAmbient();
+            // keep particles roughly where they were, scaled to the new viewport
+            for (var i = 0; i < particles.length; i++) {
+              particles[i].x *= W / oldW;
+              particles[i].y *= H / oldH;
+            }
+          }, 120);
+        });
+
+        layout();
+        buildParticles();
+        buildAmbient();
+        initPositions();
+        requestAnimationFrame(frame);
+      })();
+    </script>
+  </body>
+</html>
