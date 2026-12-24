@@ -251,7 +251,7 @@ header .brand b{color:#ffd98a;font-weight:600}
   <div id="gStatus">手势未开启</div>
   <ul>
     <li><b>✊ 握拳</b><span>聚成一棵树</span></li>
-    <li><b>🖐 张开</b><span>散成星河</span></li>
+    <li><b>🖐 张开手掌</b><span>左右移动旋转 · 停住散成星河</span></li>
     <li><b>🤏 捏住</b><span>拿起照片，松开放回</span></li>
     <li><b>☝ 伸食指</b><span>左右移动转动</span></li>
   </ul>
@@ -979,7 +979,7 @@ requestAnimationFrame(frame);
 
 /* ---------------- gesture: MediaPipe Hands via jsDelivr ---------------- */
 var gestureOn=false,gestureLoading=false,handsObj=null,cameraObj=null;
-var gState="",pinchFrames=0,releaseFrames=0,lastHandX=null,gestureCooldown=0;
+var gState="",pinchFrames=0,releaseFrames=0,lastHandX=null,gestureCooldown=0,openFrames=0,openMove=0;
 var HAND_CONNECTIONS=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
 function setGStatus(txt){$("gStatus").textContent=txt}
 function loadScript(src){
@@ -1065,12 +1065,16 @@ function onHands(results){
     if(gState!=="fist"&&now>gestureCooldown){
       scatterTarget=0;syncScatterBtn();gestureCooldown=now+700;
     }
-    setGStatus("✊ 握拳 · 聚成一棵树");gState="fist";
+    setGStatus("✊ 握拳 · 聚成一棵树");gState="fist";openFrames=0;
   }else if(isOpen){
-    if(gState!=="open"&&now>gestureCooldown){
-      scatterTarget=1;syncScatterBtn();gestureCooldown=now+700;
-    }
-    setGStatus("🖐 张开 · 散成星河");gState="open";
+    // 张开手掌左右移动 = 旋转；手掌停住约0.7秒 = 散成星河
+    var odx=(lastHandX!==null&&gState==="open")?g.cx-lastHandX:0;
+    if(Math.abs(odx)>0.0035){rotY+=odx*4.6;rotVel=odx*0.6;openMove+=Math.abs(odx);openFrames=0;
+      setGStatus("🖐 手掌左右移动 · 旋转圣诞树");}
+    else{openFrames++;
+      if(openFrames>22&&now>gestureCooldown){scatterTarget=1;syncScatterBtn();gestureCooldown=now+700;}
+      setGStatus(openFrames>22?"🖐 张开 · 散成星河":"🖐 左右移动旋转，停住散成星河");}
+    gState="open";
   }else if(isIndex){
     if(lastHandX!==null&&gState==="index"){
       var dx=g.cx-lastHandX;
@@ -1122,7 +1126,7 @@ $("gestureBtn").addEventListener("click",function(){
       $("camVideo").style.display="block";
       $("camHint").style.display="none";
       setGStatus("把手伸到镜头前 ✋");
-      toast("手势开好啦：握拳聚树 · 张手散开 · 捏住拿照片");
+      toast("手势开好啦：手掌左右移动旋转 · 停住散开 · 握拳聚树 · 捏住拿照片");
     })
     .catch(function(err){
       gestureLoading=false;
