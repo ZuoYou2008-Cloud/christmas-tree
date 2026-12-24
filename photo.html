@@ -166,6 +166,16 @@ header .brand b{color:#ffd98a;font-weight:600}
 #controls button.primary:hover{background:rgba(255,217,138,.28)}
 #controls button.highlight{background:linear-gradient(180deg,#ffffff,#e9ecf7);color:#1c2340;border-color:rgba(255,255,255,.85);box-shadow:0 4px 18px rgba(220,230,255,.35)}
 #controls button.highlight.on{background:linear-gradient(180deg,#ffe9bb,#ffd98a);color:#4a3205}
+#controls button#scatterBtn{
+  background:linear-gradient(180deg,#ffe9bb,#ffc85e);color:#4a3205;font-weight:800;
+  border-color:rgba(255,240,200,.9);box-shadow:0 4px 20px rgba(255,200,90,.45);
+  padding-left:18px;padding-right:18px;
+}
+#controls button#scatterBtn:hover{background:linear-gradient(180deg,#fff3d0,#ffd98a)}
+#controls button#scatterBtn.on{
+  background:linear-gradient(180deg,#dbe7ff,#9db9ff);color:#16265c;
+  border-color:rgba(220,232,255,.9);box-shadow:0 4px 20px rgba(140,175,255,.45);
+}
 #settingsPanel{
   position:fixed;left:50%;transform:translate(-50%,10px);z-index:41;
   bottom:calc(78px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
@@ -287,6 +297,7 @@ header .brand b{color:#ffd98a;font-weight:600}
   #controls{gap:1px;padding:5px;border-radius:99px;max-width:98vw;flex-wrap:nowrap;bottom:calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
   #controls button{font-size:11px;padding:8px 6px;min-height:40px;gap:3px}
   #controls button svg{width:14px;height:14px}
+  #controls button#scatterBtn{padding-left:10px;padding-right:10px}
   .big-card{width:min(84vw,330px)}
   .nav-arrow{width:40px;height:40px}
   #prevBtn{left:6px}#nextBtn{right:6px}
@@ -308,7 +319,7 @@ header .brand b{color:#ffd98a;font-weight:600}
 
 <div class="title">
   <div class="script">Merry<span>Christmas</span></div>
-  <p>把今年的照片和祝福，挂在光里。<br><span class="dim">移动手对准照片，捏住拿起 · 握拳聚树 · 张手散星河</span></p>
+  <p>把今年的照片和祝福，挂在光里。<br><span class="dim">点「散开」或双击屏幕散成星河 · 再点「聚合」聚回树 · 张手停住也能散开</span></p>
 </div>
 
 <aside id="gesturePanel" aria-label="手势控制">
@@ -328,9 +339,9 @@ header .brand b{color:#ffd98a;font-weight:600}
 </aside>
 
 <nav id="controls">
-  <button id="scatterBtn" type="button">
+  <button id="scatterBtn" type="button" aria-pressed="false" aria-label="散开成星河">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>
-    <span>散成星河</span>
+    <span>散开</span>
   </button>
   <button id="uploadBtn" class="primary" type="button">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 20h16"/></svg>
@@ -396,6 +407,7 @@ var reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduc
 /* ---------------- state ---------------- */
 var rotY=0.6,rotVel=0,autoRotate=!reduced;
 var scatter=0,scatterTarget=0;           // 0 = tree, 1 = star river
+var burst=0;                              // scatter/gather shockwave, 1 -> 0
 var time=0,lastTs=0;
 var viewerIndex=-1,viewerOpen=false,closing=false;
 var snowOn=true,denseOn=true,quality=1,frameEma=16,qualityTimer=0;
@@ -615,7 +627,7 @@ function handleFiles(files){
     added++;if(isVid)live++;
   });
   if(added){
-    scatterTarget=0;syncScatterBtn();
+    setScatter(0,false);
     toast("挂上啦 🎄 "+added+" 张"+(live?"（含 "+live+" 张实况）":"")+"，点一张拉出来看");
   }else toast("没认出这些文件，选照片或视频试试");
 }
@@ -758,14 +770,25 @@ window.addEventListener("keydown",function(e){
 
 /* ---------------- controls ---------------- */
 function syncScatterBtn(){
-  var b=$("scatterBtn");
-  b.classList.toggle("on",scatterTarget>0.5);
-  b.querySelector("span").textContent=scatterTarget>0.5?"聚合":"散开";
+  var b=$("scatterBtn"),scattered=scatterTarget>0.5;
+  b.classList.toggle("on",scattered);
+  b.querySelector("span").textContent=scattered?"聚合":"散开";
+  b.setAttribute("aria-pressed",scattered?"true":"false");
+  b.setAttribute("aria-label",scattered?"聚合回圣诞树":"散开成星河");
 }
-$("scatterBtn").addEventListener("click",function(){
-  scatterTarget=scatterTarget>0.5?0:1;syncScatterBtn();
-  toast(scatterTarget?"散成星河 ✨ 照片漂在星光里":"聚回来啦 🎄");
-});
+/* One entry point for every scatter trigger (button, double-tap,
+   double-click, open palm, fist) so the button label, toast and
+   burst animation always stay in sync. */
+function setScatter(target,announce){
+  var changed=(target>0.5)!==(scatterTarget>0.5);
+  scatterTarget=target;syncScatterBtn();
+  if(changed&&!reduced)burst=1;
+  if(announce)toast(target>0.5
+    ?"散成星河 ✨ 照片漂在星光里，点「聚合」聚回"
+    :"聚回来啦 🎄 点「散开」再散成星河");
+}
+function toggleScatter(){setScatter(scatterTarget>0.5?0:1,true)}
+$("scatterBtn").addEventListener("click",toggleScatter);
 function syncToggle(id,on,labelOn,labelOff){
   var b=$(id);b.classList.toggle("on",on);b.textContent=on?labelOn:labelOff;
 }
@@ -796,10 +819,11 @@ $("setDense").addEventListener("click",function(){
 
 /* drag rotate + two-finger spread/pinch scatter */
 var pointers={},dragging=false,lastPX=0,dragMoved=0,suppressClick=false,pinchDist=0;
+var lastTapAt=0,lastTapX=0,lastTapY=0;
 window.addEventListener("pointerdown",function(e){
   if(viewerOpen)return;
   if(e.target.closest&&e.target.closest("#controls,#gesturePanel,#settingsPanel,header"))return;
-  pointers[e.pointerId]={x:e.clientX,y:e.clientY};
+  pointers[e.pointerId]={x:e.clientX,y:e.clientY,t:performance.now(),type:e.pointerType};
   var n=Object.keys(pointers).length;
   if(n===1){dragging=true;lastPX=e.clientX;dragMoved=0}
   if(n===2){
@@ -827,12 +851,25 @@ window.addEventListener("pointermove",function(e){
   }
 });
 function endPointer(e){
+  var ended=pointers[e.pointerId];
   delete pointers[e.pointerId];
+  /* double-tap empty space = scatter / gather (touch & pen;
+     mouse uses dblclick below, so the two never double-fire) */
+  if(ended&&ended.type!=="mouse"&&Object.keys(pointers).length===0&&
+     dragMoved<10&&performance.now()-ended.t<320&&!viewerOpen&&
+     !(e.target.closest&&e.target.closest("#controls,#gesturePanel,#settingsPanel,.card,header"))){
+    var nowTap=performance.now();
+    if(nowTap-lastTapAt<380&&Math.hypot(e.clientX-lastTapX,e.clientY-lastTapY)<72){
+      lastTapAt=0;suppressClick=true;
+      setTimeout(function(){suppressClick=false},120);
+      toggleScatter();
+    }else{lastTapAt=nowTap;lastTapX=e.clientX;lastTapY=e.clientY}
+  }
   if(Object.keys(pointers).length===0){
     if(dragMoved>8){suppressClick=true;setTimeout(function(){suppressClick=false},80)}
     dragging=false;pinchDist=0;
     if(scatterTarget>0.05&&scatterTarget<0.95){
-      scatterTarget=scatterTarget>0.5?1:0;syncScatterBtn();
+      setScatter(scatterTarget>0.5?1:0,true);
     }
   }
 }
@@ -841,7 +878,7 @@ window.addEventListener("pointercancel",endPointer);
 window.addEventListener("dblclick",function(e){
   if(viewerOpen)return;
   if(e.target.closest&&e.target.closest("#controls,#gesturePanel,#settingsPanel,.card"))return;
-  scatterTarget=scatterTarget>0.5?0:1;syncScatterBtn();
+  toggleScatter();
 });
 
 /* ---------------- music: music-box Jingle Bells ---------------- */
@@ -1003,7 +1040,8 @@ function frame(ts){
   }
   if(autoRotate&&!dragging&&!viewerOpen)rotY+=dt*0.22;
   if(!dragging&&Math.abs(rotVel)>0.0004){rotY+=rotVel;rotVel*=0.94}
-  scatter+=(scatterTarget-scatter)*Math.min(1,dt*2.6);
+  scatter+=(scatterTarget-scatter)*Math.min(1,dt*(scatterTarget>scatter?3.4:2.8));
+  if(burst>0)burst=Math.max(0,burst-dt*1.35);
   if(Math.abs(scatterTarget-scatter)<0.001)scatter=scatterTarget;
 
   ctx.clearRect(0,0,W,H);
@@ -1058,6 +1096,18 @@ function frame(ts){
     });
     ctx.restore();
   }
+  // scatter/gather shockwave ring
+  if(burst>0.01){
+    ctx.save();ctx.globalCompositeOperation="lighter";
+    var ringR=(1-burst)*Math.max(W,H)*0.58+30;
+    ctx.globalAlpha=burst*0.55;
+    ctx.strokeStyle="rgba(255,226,170,.9)";ctx.lineWidth=2.5;
+    ctx.shadowColor="rgba(255,205,120,.9)";ctx.shadowBlur=16;
+    ctx.beginPath();ctx.ellipse(CX,CY,ringR,ringR*0.72,0,0,6.283);ctx.stroke();
+    ctx.globalAlpha=burst*0.30;ctx.lineWidth=1.4;
+    ctx.beginPath();ctx.ellipse(CX,CY,ringR*0.78,ringR*0.56,0,0,6.283);ctx.stroke();
+    ctx.restore();ctx.globalAlpha=1;
+  }
   // shooting star
   if(!meteor&&time>nextMeteorAt&&!reduced){
     meteor={x:W*(0.12+Math.random()*0.45),y:H*(0.06+Math.random()*0.22),
@@ -1108,6 +1158,7 @@ function frame(ts){
     var gx=p.sx*swCos-p.sz*swSin,gz=p.sx*swSin+p.sz*swCos;
     var x=tx+(gx-tx)*lt,y=ty+(p.sy-ty)*lt+bobY,z=tz+(gz-tz)*lt;
     var pr=project(x,y,z);
+    if(burst>0){pr.x+=(pr.x-CX)*burst*0.16;pr.y+=(pr.y-CY)*burst*0.16}
     if(pr.x<-30||pr.x>W+30||pr.y<-30||pr.y>H+30){p.pa=0;continue}
     p.px=pr.x;p.py=pr.y;p.ps=pr.s;
     var tw=0.55+0.45*Math.sin(time*p.tw+p.phase);
@@ -1120,7 +1171,7 @@ function frame(ts){
     var p=o.p;
     ctx.globalAlpha=p.pa;
     ctx.fillStyle="rgb("+p.color+")";
-    var rr=Math.max(0.35,p.size*p.ps);
+    var rr=Math.max(0.35,p.size*p.ps*(1+burst*0.9));
     if(rr<1.25)ctx.fillRect(p.px-rr,p.py-rr,rr*2,rr*2);
     else{ctx.beginPath();ctx.arc(p.px,p.py,rr,0,6.283);ctx.fill()}
     if(p.sparkle&&p.pa>0.75){
@@ -1228,6 +1279,7 @@ function frame(ts){
     var depthScale=treeScale+(galaxyScale-treeScale)*lt;
     var alpha=lt>0.5?0.55+0.45*pr.s:0.34+0.66*Math.max(0,(facing+0.55)/1.55);
     if(viewerOpen&&cards[viewerIndex]===card)alpha*=0.25;
+    if(burst>0){pr.x+=(pr.x-CX)*burst*0.09;pr.y+=(pr.y-CY)*burst*0.09}
     var halfW=baseW*depthScale*0.62+4,halfH=baseW*depthScale*0.80+4;
     pr.x=Math.max(halfW,Math.min(W-halfW,pr.x));
     pr.y=Math.max(Math.max(84,halfH+40),Math.min(H-(W<760?196:128),pr.y));
@@ -1235,7 +1287,7 @@ function frame(ts){
     card.screenW=baseW*depthScale;card.screenA=alpha;card.depth=pr.z;
     var aim=card.aimAmt||0;
     if(aim>0)alpha=Math.max(alpha,0.35+0.65*aim);
-    card.el.style.transform="translate("+pr.x+"px,"+(pr.y-13*aim)+"px) translate(-50%,-50%) scale("+(depthScale*(1+0.32*aim))+") rotate("+((card.tilt+Math.sin(time*0.7+card.bob)*1.6)*(1-aim*0.75))+"deg)";
+    card.el.style.transform="translate("+pr.x+"px,"+(pr.y-13*aim)+"px) translate(-50%,-50%) scale("+(depthScale*(1+0.32*aim+0.20*burst))+") rotate("+((card.tilt+Math.sin(time*0.7+card.bob)*1.6)*(1-aim*0.75))+"deg)";
     card.el.style.opacity=alpha.toFixed(3);
     card.el.style.zIndex=String(aim>0.4?420:100+Math.round((1.6-pr.z)*40));
     card.el.style.pointerEvents=(lt>0.35||facing>-0.45)?"auto":"none";
@@ -1521,7 +1573,7 @@ function onHands(results){
   if(raw==="fist"){
     sm.openStillSince=0;sm.rotateAnchor=sm.palmSmooth;
     if(confirmed&&scatterTarget!==0&&now>sm.cooldownUntil&&sm.poseLock!=="fist"){
-      scatterTarget=0;syncScatterBtn();sm.cooldownUntil=now+400;
+      setScatter(0,false);sm.cooldownUntil=now+400;
     }
     setGStatus(seen+"握拳 ✊ 聚成一棵树"+
       (g.curled<4?"（"+g.curled+"/4 指收拢）":""));
@@ -1548,7 +1600,7 @@ function onHands(results){
     }
     if(!sm.openStillSince)sm.openStillSince=now;
     if(confirmed&&now-sm.openStillSince>=500&&scatterTarget!==1&&now>sm.cooldownUntil&&sm.poseLock!=="open"){
-      scatterTarget=1;syncScatterBtn();sm.cooldownUntil=now+400;
+      setScatter(1,false);sm.cooldownUntil=now+400;
       setGStatus("已识别：张开 🖐 散成星河 ✨");
     }else if(scatterTarget===1){
       setGStatus(seen+"张开 🖐 星河中，左右移动转动");
@@ -1631,7 +1683,7 @@ $("gestureBtn").addEventListener("click",function(){
 });
 
 syncScatterBtn();
-setTimeout(function(){toast("点一张照片，把它拉出来看 📸",3000)},700);
+setTimeout(function(){toast("点「散开」散成星河 ✨ 双击屏幕也可以",3200)},700);
 })();
 </script>
 </body>
