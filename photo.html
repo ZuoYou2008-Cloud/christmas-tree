@@ -75,6 +75,9 @@ header .brand b{color:#ffd98a;font-weight:600}
   radial-gradient(circle at 34% 64%,rgba(255,255,255,.55) 0 1px,transparent 2px)}
 .card .sample.live-anim span{animation:bob 2.6s ease-in-out infinite;display:inline-block}
 @keyframes bob{0%,100%{transform:translateY(3px) rotate(-3deg)}50%{transform:translateY(-5px) rotate(3deg)}}
+/* live-photo cover on the tree: still frame, gently breathing */
+.card.live-card .media img,.card.live-card .media video{animation:breathe 3.4s ease-in-out infinite}
+@keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
 .card .cap{
   height:26px;display:flex;align-items:center;justify-content:center;gap:5px;
   font-family:"KaiTi","STKaiti","Kaiti SC",cursive;font-size:12.5px;color:#4a4238;
@@ -242,6 +245,24 @@ header .brand b{color:#ffd98a;font-weight:600}
   filter:drop-shadow(0 1px 2px rgba(0,0,0,.18));
 }
 .big-card .play-mark.show{display:block}
+.big-card .sample.live-anim{animation:breathe 3.4s ease-in-out infinite}
+.live-progress{
+  position:absolute;left:0;right:0;bottom:0;height:5px;z-index:3;
+  background:rgba(8,10,34,.45);pointer-events:none;
+}
+.live-progress i{
+  display:block;height:100%;width:0%;
+  background:linear-gradient(90deg,#ffd98a,#ff9ecb);
+  box-shadow:0 0 8px rgba(255,205,110,.9);
+}
+.sound-hint{
+  position:absolute;right:10px;bottom:14px;z-index:4;cursor:pointer;
+  appearance:none;font:inherit;font-size:12.5px;font-weight:700;letter-spacing:.04em;
+  color:#ffe9bb;background:rgba(10,14,40,.68);border:1px solid rgba(255,217,138,.65);
+  padding:7px 13px;border-radius:99px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  animation:hintPulse 1.6s ease-in-out infinite;
+}
+@keyframes hintPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
 .viewer-actions{
   position:absolute;left:50%;transform:translateX(-50%);z-index:3;
   bottom:calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
@@ -286,8 +307,9 @@ header .brand b{color:#ffd98a;font-weight:600}
   .card .live-badge{font-size:7.5px;padding:1px 4px}
   .title{left:14px;bottom:calc(96px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
   .title .script{font-size:42px}
-  .title p{margin-top:6px;font-size:11.5px;line-height:1.55}
-  .title p .dim{display:none}
+  .title p{margin-top:6px;font-size:11.5px;line-height:1.55;max-width:64vw}
+  .title p .dim{font-size:10.5px}
+  .title p .gesture-dim{display:none}
   #gesturePanel{width:124px;top:calc(42px + env(safe-area-inset-top,0px));right:10px;padding:8px}
   #gesturePanel ul{font-size:10px;line-height:1.45}
   #gStatus{font-size:11px;margin:6px 2px 4px}
@@ -303,7 +325,7 @@ header .brand b{color:#ffd98a;font-weight:600}
   #prevBtn{left:6px}#nextBtn{right:6px}
 }
 @media (prefers-reduced-motion:reduce){
-  .card .sample.live-anim span{animation:none}
+  .card .sample.live-anim span,.card.live-card .media img,.card.live-card .media video,.sound-hint{animation:none}
 }
 </style>
 </head>
@@ -319,7 +341,7 @@ header .brand b{color:#ffd98a;font-weight:600}
 
 <div class="title">
   <div class="script">Merry<span>Christmas</span></div>
-  <p>把今年的照片和祝福，挂在光里。<br><span class="dim">点「散开」或双击屏幕散成星河 · 张手散开 / 握拳收回 · 左右移动跟随旋转</span></p>
+  <p>把今年的照片和祝福，挂在光里。<br><span class="dim">上传：照片 · 实况照片（图片+视频一起选，自动配对）· 动态照片 · 视频，捏住或点开自动播放实况</span><br><span class="dim gesture-dim">点「散开」或双击屏幕散成星河 · 张手散开 / 握拳收回 · 左右移动跟随旋转</span></p>
 </div>
 
 <aside id="gesturePanel" aria-label="手势控制">
@@ -334,7 +356,7 @@ header .brand b{color:#ffd98a;font-weight:600}
     <li><b>✊ 握拳</b><span>收回聚树</span></li>
     <li><b>左右移动</b><span>跟随手旋转</span></li>
     <li><b>移动手</b><span>光圈对准照片</span></li>
-    <li><b>捏住</b><span>拿起高亮那张</span></li>
+    <li><b>捏住</b><span>拿起·实况自动播</span></li>
     <li><b>拿着左右移</b><span>换一张，松开放回</span></li>
   </ul>
 </aside>
@@ -344,7 +366,7 @@ header .brand b{color:#ffd98a;font-weight:600}
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>
     <span>散开</span>
   </button>
-  <button id="uploadBtn" class="primary" type="button">
+  <button id="uploadBtn" class="primary" type="button" title="可传照片、实况照片（图片+视频一起选）、动态照片、视频" aria-label="上传照片或实况照片：图片和视频一起选会自动配对，动态照片和视频也可以">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 20h16"/></svg>
     <span>上传</span>
   </button>
@@ -371,7 +393,7 @@ header .brand b{color:#ffd98a;font-weight:600}
   <div class="row"><div>下雪<small>飘雪和星光</small></div><button class="toggle on" id="setSnow" type="button">开</button></div>
   <div class="row"><div>粒子密度<small>星河更密更亮（耗电）</small></div><button class="toggle on" id="setDense" type="button">高</button></div>
 </div>
-<input id="fileInput" type="file" accept="image/*,video/*" multiple hidden>
+<input id="fileInput" type="file" accept="image/*,video/*,.heic,.heif,.mov,.mp4,.m4v,.jpg,.jpeg" multiple hidden>
 
 <div id="viewer" role="dialog" aria-label="照片大图">
   <div class="backdrop" id="viewerBackdrop"></div>
@@ -394,7 +416,7 @@ header .brand b{color:#ffd98a;font-weight:600}
 
 <div id="pinchCursor" aria-hidden="true"></div>
 <div id="toast"></div>
-<div id="dropVeil">松手，把照片和实况挂到树上 🎄</div>
+<div id="dropVeil">松手，把照片、实况照片挂到树上 🎄<br><span style="font-size:14px;font-weight:600">图片+视频一起拖进来会自动配对成实况</span></div>
 
 <script>
 (function(){
@@ -538,20 +560,49 @@ var SAMPLES=[
 var cards=[];   // {kind:'sample'|'image'|'video',src,emoji,g,cap,date,live,el,mediaEl,anchor...,sx,sy,sz,tilt,bob}
 function makeCardEl(card){
   var el=document.createElement("div");
-  el.className="card";
+  el.className="card"+(card.live?" live-card":"");
   el.setAttribute("role","button");el.tabIndex=0;
-  el.setAttribute("aria-label","照片："+card.cap+"，点击拉出来看");
+  el.setAttribute("aria-label",(card.live?"实况照片：":"照片：")+card.cap+"，点击拉出来看"+(card.live?"，自动播放实况":""));
   var pin=document.createElement("div");pin.className="pin";el.appendChild(pin);
   var media=document.createElement("div");media.className="media";
+  /* paused first frame of the live video, used as the still cover
+     when there is no cover photo (or the cover is HEIC the browser
+     cannot show) */
+  function coverVideo(){
+    var v=document.createElement("video");
+    v.src=card.videoSrc||card.src;v.muted=true;v.playsInline=true;
+    v.preload="metadata";
+    v.setAttribute("playsinline","");v.setAttribute("muted","");
+    v.addEventListener("loadedmetadata",function(){
+      try{v.currentTime=Math.min(0.12,(v.duration||1)*0.1)}catch(e){}
+    });
+    v.addEventListener("seeked",function(){v.pause()});
+    return v;
+  }
   if(card.kind==="image"){
     var img=document.createElement("img");img.src=card.src;img.alt=card.cap;img.draggable=false;
+    img.onerror=function(){ /* e.g. a lone HEIC this browser can't decode */
+      var s=document.createElement("div");s.className="sample";
+      s.style.background="linear-gradient(150deg,#312e81,#818cf8 62%,#fef9c3 135%)";
+      s.textContent="🖼️";
+      if(img.parentNode)img.parentNode.replaceChild(s,img);
+      card.mediaEl=s;
+    };
     media.appendChild(img);card.mediaEl=img;
   }else if(card.kind==="video"){
-    var v=document.createElement("video");
-    v.src=card.src;v.muted=true;v.loop=true;v.autoplay=true;v.playsInline=true;
-    v.setAttribute("playsinline","");v.setAttribute("muted","");
-    media.appendChild(v);card.mediaEl=v;
-    var p=v.play();if(p&&p.catch)p.catch(function(){});
+    if(card.coverSrc){
+      var cimg=document.createElement("img");
+      cimg.src=card.coverSrc;cimg.alt=card.cap;cimg.draggable=false;
+      cimg.onerror=function(){ /* HEIC cover: fall back to the video frame */
+        var v=coverVideo();
+        if(cimg.parentNode)cimg.parentNode.replaceChild(v,cimg);
+        card.mediaEl=v;
+      };
+      media.appendChild(cimg);card.mediaEl=cimg;
+    }else{
+      var cv=coverVideo();
+      media.appendChild(cv);card.mediaEl=cv;
+    }
   }else{
     var s=document.createElement("div");
     s.className="sample"+(card.live?" live-anim":"");
@@ -615,23 +666,196 @@ function fmtDate(ts){
   function p(n){return (n<10?"0":"")+n}
   return d.getFullYear()+"."+p(d.getMonth()+1)+"."+p(d.getDate());
 }
-function handleFiles(files){
+/* ---- live photos, three ways in ----
+   a) a video file on its own (mp4/mov/webm) is a live photo;
+   b) an image + a video picked together pair into one live card
+      (same file name, e.g. IMG_1234.HEIC + IMG_1234.MOV, or a
+      single image+video pair in one batch) with the image as cover;
+   c) an Android Motion Photo (JPEG with an MP4 embedded after the
+      image data) has its video segment extracted and played. */
+function fileKind(f){
+  if(f.type.indexOf("image/")===0)return "image";
+  if(f.type.indexOf("video/")===0)return "video";
+  var ext=(f.name.split(".").pop()||"").toLowerCase();
+  if(["jpg","jpeg","png","gif","webp","heic","heif","avif","bmp"].indexOf(ext)>=0)return "image";
+  if(["mp4","mov","m4v","webm","3gp","3gpp"].indexOf(ext)>=0)return "video";
+  return "";
+}
+function baseKey(name){
+  return name.replace(/\.[^.]+$/,"").toLowerCase()
+    .replace(/[ _-]?(live|motion|实况)$/,"")
+    .replace(/\s*\(\d+\)$/,"").trim();
+}
+function capName(f,fallback){
+  return f.name.replace(/\.[^.]+$/,"").slice(0,14)||fallback;
+}
+function asciiAt(u8,start,len){
+  var s="";
+  for(var i=0;i<len;i++)s+=String.fromCharCode(u8[start+i]||0);
+  return s;
+}
+function be32(u8,at){
+  return ((u8[at]<<24)|(u8[at+1]<<16)|(u8[at+2]<<8)|u8[at+3])>>>0;
+}
+/* walk MP4 boxes from `start`; returns the end offset of a plausible
+   movie (ftyp first, moov/mdat present), or -1 */
+function parseMp4(u8,start){
+  var len=u8.length,offset=start,boxes=0,types={};
+  while(offset+8<=len&&boxes<64){
+    var size=be32(u8,offset),type=asciiAt(u8,offset+4,4);
+    /* a trailer after the movie (Samsung SEF data) ends the walk;
+       the movie before it still counts */
+    var trailerOk=boxes>=2&&(types.moov||types.mdat);
+    if(!/^[\x20-\x7e]{4}$/.test(type))return trailerOk?offset:-1;
+    if(size===1){ /* 64-bit largesize */
+      if(offset+16>len)return trailerOk?offset:-1;
+      size=be32(u8,offset+8)*4294967296+be32(u8,offset+12);
+    }else if(size===0)size=len-offset;
+    if(size<8||offset+size>len)return trailerOk?offset:-1;
+    if(boxes===0&&type!=="ftyp")return -1;
+    types[type]=true;offset+=size;boxes++;
+    if(offset>=len)break;
+  }
+  if(boxes<2||(!types.moov&&!types.mdat))return -1;
+  return offset;
+}
+var MP4_BRANDS=["isom","iso2","iso3","iso4","iso5","iso6","mp41","mp42","avc1","dash","M4V ","M4VP","3gp4","3gp5","3gpp","mp4v","f4v ","heic","hevc"];
+function latin1(u8,start,end){
+  var s="",chunk=32768;
+  for(var i=start;i<end;i+=chunk)
+    s+=String.fromCharCode.apply(null,u8.subarray(i,Math.min(end,i+chunk)));
+  return s;
+}
+/* find the embedded MP4 in a Motion Photo JPEG; returns {start,end} */
+function findMotionVideo(buf){
+  var u8=new Uint8Array(buf),len=u8.length;
+  if(len<40000)return null;
+  var head=latin1(u8,0,Math.min(len,524288));
+  var tail=latin1(u8,Math.max(0,len-65536),len);
+  var hasMarker=/MotionPhoto|MicroVideo|motion-photo/i.test(head)||/MotionPhoto|MicroVideo/i.test(tail);
+  /* Google MicroVideo: XMP says how far from the end the video starts */
+  var m=head.match(/MicroVideoOffset["'=:\s]+(\d+)/);
+  if(m){
+    var start=len-parseInt(m[1],10);
+    if(start>1024&&asciiAt(u8,start+4,4)==="ftyp"){
+      var end=parseMp4(u8,start);
+      if(end>start+20000)return {start:start,end:end};
+    }
+  }
+  /* otherwise scan for an ftyp box that parses as a real movie
+     running to (near) the end of the file */
+  for(var i=1024;i<len-12;i++){
+    if(u8[i]!==0x66||u8[i+1]!==0x74||u8[i+2]!==0x79||u8[i+3]!==0x70)continue;
+    var boxStart=i-4,boxSize=be32(u8,boxStart);
+    if(boxSize<8||boxSize>256)continue;
+    if(MP4_BRANDS.indexOf(asciiAt(u8,i+4,4))<0)continue;
+    var movieEnd=parseMp4(u8,boxStart);
+    if(movieEnd<0||movieEnd-boxStart<20000)continue;
+    if(movieEnd>=len-262144||hasMarker)return {start:boxStart,end:movieEnd};
+  }
+  return null;
+}
+async function motionVideoUrl(f){
+  var ext=(f.name.split(".").pop()||"").toLowerCase();
+  if(f.type!=="image/jpeg"&&ext!=="jpg"&&ext!=="jpeg")return null;
+  try{
+    var buf=await f.arrayBuffer();
+    var found=findMotionVideo(buf);
+    if(!found)return null;
+    return URL.createObjectURL(
+      new Blob([buf.slice(found.start,found.end)],{type:"video/mp4"}));
+  }catch(e){return null}
+}
+async function handleFiles(files){
   if(!files||!files.length)return;
-  var added=0,live=0;
+  var entries=[];
   Array.prototype.forEach.call(files,function(f){
-    var isImg=f.type.indexOf("image/")===0,isVid=f.type.indexOf("video/")===0;
-    if(!isImg&&!isVid)return;
-    var name=f.name.replace(/\.[^.]+$/,"").slice(0,14)||(isVid?"实况照片":"照片");
-    addCard({
-      kind:isVid?"video":"image",src:URL.createObjectURL(f),
-      cap:name,date:fmtDate(f.lastModified),live:isVid,uploaded:true
-    });
-    added++;if(isVid)live++;
+    var kind=fileKind(f);
+    if(kind)entries.push({f:f,kind:kind,key:baseKey(f.name),used:false,pair:null});
   });
+  if(!entries.length){
+    toast("没认出这些文件，选照片、实况照片或视频试试");
+    return;
+  }
+  var totalSize=entries.reduce(function(s,e){return s+e.f.size},0);
+  if(entries.length>3||totalSize>8*1024*1024)
+    toast("正在挂照片，实况识别中… 🎄",4000);
+  /* pair image+video: same name first (IMG_1234.HEIC + IMG_1234.MOV) */
+  entries.forEach(function(e){
+    if(e.kind!=="video"||e.used)return;
+    var img=entries.filter(function(o){
+      return o.kind==="image"&&!o.used&&o.key===e.key;
+    })[0];
+    if(img){img.used=e.used=true;img.pair=e;e.pair=img}
+  });
+  /* then a lone image+video left in the batch, or equal numbers whose
+     timestamps line up (a set of live photos exported together) */
+  var restImg=entries.filter(function(e){return e.kind==="image"&&!e.used});
+  var restVid=entries.filter(function(e){return e.kind==="video"&&!e.used});
+  if(restImg.length&&restImg.length===restVid.length){
+    var byTime=function(a,b){return a.f.lastModified-b.f.lastModified};
+    var imgs=restImg.slice().sort(byTime),vids=restVid.slice().sort(byTime);
+    var lineUp=imgs.length===1||imgs.every(function(im,i){
+      return Math.abs(im.f.lastModified-vids[i].f.lastModified)<=15000;
+    });
+    if(lineUp)imgs.forEach(function(im,i){
+      im.used=vids[i].used=true;im.pair=vids[i];vids[i].pair=im;
+    });
+  }
+  var added=0,live=0,paired=0,motion=0,done={};
+  for(var idx=0;idx<entries.length;idx++){
+    var e=entries[idx];
+    if(done[idx])continue;
+    if(e.pair){
+      var imgE=e.kind==="image"?e:e.pair,vidE=e.kind==="video"?e:e.pair;
+      done[entries.indexOf(imgE)]=done[entries.indexOf(vidE)]=true;
+      var pairUrl=URL.createObjectURL(vidE.f);
+      addCard({
+        kind:"video",src:pairUrl,
+        videoSrc:pairUrl,coverSrc:URL.createObjectURL(imgE.f),
+        cap:capName(imgE.f,"实况照片"),date:fmtDate(imgE.f.lastModified),
+        live:true,uploaded:true
+      });
+      added++;live++;paired++;
+    }else if(e.kind==="video"){
+      done[idx]=true;
+      var url=URL.createObjectURL(e.f);
+      addCard({
+        kind:"video",src:url,videoSrc:url,coverSrc:null,
+        cap:capName(e.f,"实况照片"),date:fmtDate(e.f.lastModified),
+        live:true,uploaded:true
+      });
+      added++;live++;
+    }else{
+      done[idx]=true;
+      var coverUrl=URL.createObjectURL(e.f);
+      var mvUrl=await motionVideoUrl(e.f);
+      if(mvUrl){
+        addCard({
+          kind:"video",src:mvUrl,videoSrc:mvUrl,coverSrc:coverUrl,
+          cap:capName(e.f,"动态照片"),date:fmtDate(e.f.lastModified),
+          live:true,uploaded:true,motion:true
+        });
+        added++;live++;motion++;
+      }else{
+        addCard({
+          kind:"image",src:coverUrl,
+          cap:capName(e.f,"照片"),date:fmtDate(e.f.lastModified),
+          live:false,uploaded:true
+        });
+        added++;
+      }
+    }
+  }
   if(added){
     setScatter(0,false);
-    toast("挂上啦 🎄 "+added+" 张"+(live?"（含 "+live+" 张实况）":"")+"，点一张拉出来看");
-  }else toast("没认出这些文件，选照片或视频试试");
+    var extra=[];
+    if(paired)extra.push(paired+" 张图片+视频配对");
+    if(motion)extra.push(motion+" 张动态照片");
+    toast("挂上啦 🎄 "+added+" 张"+
+      (live?"（含 "+live+" 张实况"+(extra.length?"："+extra.join("、"):"")+"，捏住或点开自动播放）":"")+
+      "，点一张拉出来看",3600);
+  }
 }
 ["dragenter","dragover"].forEach(function(ev){
   window.addEventListener(ev,function(e){e.preventDefault();$("dropVeil").classList.add("show")});
@@ -645,22 +869,88 @@ window.addEventListener("drop",function(e){
 
 /* ---------------- viewer ---------------- */
 var viewer=$("viewer"),bigCard=$("bigCard"),bigMedia=$("bigMedia");
+var bigVideo=null;
+/* while a live photo plays with sound, dip the music-box under it */
+function duckMusic(on){
+  if(typeof audioCtx!=="undefined"&&audioCtx&&typeof musicGain!=="undefined"&&musicGain&&musicOn){
+    musicGain.gain.cancelScheduledValues(audioCtx.currentTime);
+    musicGain.gain.setTargetAtTime(on?0.12:1,audioCtx.currentTime,0.08);
+  }
+}
+function stopBigVideo(){
+  if(bigVideo){try{bigVideo.pause()}catch(e){}bigVideo=null}
+  duckMusic(false);
+}
 function fillBig(card){
+  stopBigVideo();
   bigMedia.innerHTML="";
   if(card.kind==="image"){
     var img=document.createElement("img");img.src=card.src;img.alt=card.cap;
     bigMedia.appendChild(img);
   }else if(card.kind==="video"){
+    /* grabbed / tapped open: the live photo plays itself, with sound
+       if the browser allows it, muted with a tap-to-unmute hint if
+       not (a camera pinch is not a tap, so that path starts muted) */
     var v=document.createElement("video");
-    v.src=card.src;v.muted=true;v.loop=true;v.autoplay=true;v.playsInline=true;
-    v.setAttribute("playsinline","");v.setAttribute("muted","");
-    v.title="点一下暂停 / 继续";
-    v.addEventListener("click",function(){if(v.paused)v.play();else v.pause()});
+    v.src=card.videoSrc||card.src;
+    if(card.coverSrc)v.poster=card.coverSrc;
+    v.loop=true;v.playsInline=true;v.preload="auto";
+    v.setAttribute("playsinline","");
+    v.title="点一下暂停 / 继续，长按重播";
+    var progress=document.createElement("div");progress.className="live-progress";
+    var bar=document.createElement("i");progress.appendChild(bar);
+    var hint=document.createElement("button");
+    hint.type="button";hint.className="sound-hint";
+    hint.textContent="🔊 点一下开声";hint.style.display="none";
+    function syncProgress(){
+      bar.style.width=(v.duration?Math.min(100,v.currentTime/v.duration*100):0)+"%";
+    }
+    v.addEventListener("timeupdate",syncProgress);
+    v.addEventListener("loadedmetadata",syncProgress);
+    v.addEventListener("playing",function(){duckMusic(!v.muted)});
+    v.addEventListener("pause",function(){duckMusic(false)});
+    var pressTimer=0,longPressed=false;
+    v.addEventListener("pointerdown",function(){
+      longPressed=false;
+      clearTimeout(pressTimer);
+      pressTimer=setTimeout(function(){
+        longPressed=true;
+        try{v.currentTime=0}catch(e){}
+        var rp=v.play();if(rp&&rp.catch)rp.catch(function(){});
+        toast("↺ 实况重播");
+      },520);
+    });
+    ["pointerup","pointerleave","pointercancel"].forEach(function(ev){
+      v.addEventListener(ev,function(){clearTimeout(pressTimer)});
+    });
+    v.addEventListener("contextmenu",function(e){e.preventDefault()});
+    function unmute(){
+      v.muted=false;hint.style.display="none";duckMusic(true);
+      if(v.paused){var up=v.play();if(up&&up.catch)up.catch(function(){})}
+    }
+    hint.addEventListener("click",function(e){e.stopPropagation();unmute()});
+    v.addEventListener("click",function(){
+      if(longPressed){longPressed=false;return}
+      if(v.muted)unmute();
+      else if(v.paused){var pp=v.play();if(pp&&pp.catch)pp.catch(function(){})}
+      else v.pause();
+    });
     bigMedia.appendChild(v);
-    var p=v.play();if(p&&p.catch)p.catch(function(){});
+    bigMedia.appendChild(progress);
+    bigMedia.appendChild(hint);
+    bigVideo=v;
+    v.muted=false;v.volume=1;
+    var p=v.play();
+    if(p&&p.catch)p.catch(function(){
+      v.muted=true;hint.style.display="block";
+      var p2=v.play();
+      if(p2&&p2.catch)p2.catch(function(){
+        hint.textContent="▶ 点一下播放实况";
+      });
+    });
   }else{
     var s=document.createElement("div");
-    s.className="sample";
+    s.className="sample"+(card.live?" live-anim":"");
     s.style.background="linear-gradient(150deg,"+card.g[0]+","+card.g[1]+" 62%,"+card.g[2]+" 135%)";
     s.textContent=card.emoji;
     bigMedia.appendChild(s);
@@ -712,6 +1002,7 @@ function openViewer(index,fromEl){
 function closeViewer(){
   if(!viewerOpen||closing)return;
   closing=true;
+  stopBigVideo();   /* live photo pauses as it goes back on the tree */
   var card=cards[viewerIndex];
   viewer.classList.remove("show");
   if(card&&card.el){
@@ -1743,7 +2034,7 @@ $("gestureBtn").addEventListener("click",function(){
 });
 
 syncScatterBtn();
-setTimeout(function(){toast("点「散开」散成星河 ✨ 双击屏幕也可以",3200)},700);
+setTimeout(function(){toast("点「散开」散成星河 ✨ 上传实况照片，捏住自动播放",3400)},700);
 })();
 </script>
 </body>
