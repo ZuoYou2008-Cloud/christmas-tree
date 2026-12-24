@@ -175,6 +175,10 @@ header .brand b{color:#ffd98a;font-weight:600}
   padding-left:18px;padding-right:18px;
 }
 #controls button#scatterBtn:hover{background:linear-gradient(180deg,#fff3d0,#ffd98a)}
+#controls button#santaBtn{
+  background:rgba(255,92,112,.20);border-color:rgba(255,160,170,.55);color:#ffdfe3;
+}
+#controls button#santaBtn:hover{background:rgba(255,92,112,.34)}
 #controls button#scatterBtn.on{
   background:linear-gradient(180deg,#dbe7ff,#9db9ff);color:#16265c;
   border-color:rgba(220,232,255,.9);box-shadow:0 4px 20px rgba(140,175,255,.45);
@@ -317,7 +321,8 @@ header .brand b{color:#ffd98a;font-weight:600}
   #toast{top:calc(44px + env(safe-area-inset-top,0px));bottom:auto;left:12px;transform:translateY(-8px);max-width:54vw;font-size:12.5px;text-align:left;border-radius:16px}
   #toast.show{transform:translateY(0)}
   #controls{gap:1px;padding:5px;border-radius:99px;max-width:98vw;flex-wrap:nowrap;bottom:calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
-  #controls button{font-size:11px;padding:8px 6px;min-height:40px;gap:3px}
+  #controls button{font-size:11px;padding:8px 5px;min-height:40px;gap:3px}
+  #controls button#santaBtn .santa-label{display:none}
   #controls button svg{width:14px;height:14px}
   #controls button#scatterBtn{padding-left:10px;padding-right:10px}
   .big-card{width:min(84vw,330px)}
@@ -341,7 +346,7 @@ header .brand b{color:#ffd98a;font-weight:600}
 
 <div class="title">
   <div class="script">Merry<span>Christmas</span></div>
-  <p>把今年的照片和祝福，挂在光里。<br><span class="dim">上传：照片 · 实况照片（图片+视频一起选，自动配对）· 动态照片 · 视频，捏住或点开自动播放实况</span><br><span class="dim gesture-dim">点「散开」或双击屏幕散成星河 · 张手散开 / 握拳收回 · 左右移动跟随旋转</span></p>
+  <p>把今年的照片和祝福，挂在光里。<br><span class="dim">上传：照片 · 实况照片（图片+视频一起选，自动配对）· 动态照片 · 视频，捏住或点开自动播放实况</span><br><span class="dim gesture-dim">张手散开 / 握拳收回 · 食指左右移旋转 · 手靠近镜头画面放大 · 比耶✌️召唤圣诞老人飞过树顶</span></p>
 </div>
 
 <aside id="gesturePanel" aria-label="手势控制">
@@ -354,10 +359,12 @@ header .brand b{color:#ffd98a;font-weight:600}
   <ul>
     <li><b>🖐 张开</b><span>散开星河</span></li>
     <li><b>✊ 握拳</b><span>收回聚树</span></li>
-    <li><b>左右移动</b><span>跟随手旋转</span></li>
+    <li><b>☝ 食指</b><span>左右移动旋转</span></li>
+    <li><b>靠近镜头</b><span>放大·远离缩小</span></li>
+    <li><b>✌️ 比耶</b><span>召唤圣诞老人</span></li>
     <li><b>移动手</b><span>光圈对准照片</span></li>
     <li><b>捏住</b><span>拿起·实况自动播</span></li>
-    <li><b>拿着左右移</b><span>换一张，松开放回</span></li>
+    <li><b>拿着左右移</b><span>换张·松开放回</span></li>
   </ul>
 </aside>
 
@@ -373,6 +380,9 @@ header .brand b{color:#ffd98a;font-weight:600}
   <button id="gestureBtn" class="highlight" type="button">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12V6a1.6 1.6 0 0 1 3.2 0v5V4.5a1.6 1.6 0 0 1 3.2 0V11V5a1.6 1.6 0 0 1 3.2 0v7V7a1.6 1.6 0 0 1 3.2 0v6c0 5-3 8-7.4 8S6 18 4.6 14.6L3 10.6c-.4-1 .8-2 1.7-1.4L8 11.5"/></svg>
     <span>手势</span>
+  </button>
+  <button id="santaBtn" type="button" title="召唤圣诞老人飞过树顶" aria-label="召唤圣诞老人飞过树顶">
+    <span aria-hidden="true">🎅</span><span class="santa-label">圣诞老人</span>
   </button>
   <button id="musicBtn" type="button" aria-pressed="false" aria-label="音乐开关">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v11"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15" r="2.5"/></svg>
@@ -424,7 +434,13 @@ header .brand b{color:#ffd98a;font-weight:600}
 var $=function(id){return document.getElementById(id)};
 var canvas=$("scene"),ctx=canvas.getContext("2d");
 var cardsLayer=$("cards");
-var W=0,H=0,DPR=1,CX=0,CY=0,SCALE=1;
+var W=0,H=0,DPR=1,CX=0,CY=0,SCALE=1,BASE_SCALE=1;
+/* hand-distance zoom: palm size in frame -> whole-scene scale.
+   Hand near the lens = big palm = picture grows; far = shrinks.
+   Eased every frame, drifts back to 1 when the hand leaves. */
+var zoom=1,zoomTarget=1;
+/* Santa flyover (summoned by ✌️ or the 🎅 button) */
+var santa=null,santaDir=1,santaTrail=[];
 var reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /* ---------------- state ---------------- */
@@ -477,8 +493,8 @@ function buildParticles(){
   var count=mobile?4600:8200;
   if(!denseOn)count=Math.round(count*0.45);
   if((navigator.hardwareConcurrency||4)<=2)count=Math.round(count*0.6);
-  var maxX=Math.max(1.9,(W/Math.max(SCALE,1))*0.60);
-  var maxY=Math.max(1.25,(H/Math.max(SCALE,1))*0.60);
+  var maxX=Math.max(1.9,(W/Math.max(BASE_SCALE,1))*0.60);
+  var maxY=Math.max(1.25,(H/Math.max(BASE_SCALE,1))*0.60);
   particles=[];
   for(var i=0;i<count;i++){
     var garland=Math.random()<0.13;
@@ -531,7 +547,8 @@ function resize(){
   ctx.setTransform(DPR,0,0,DPR,0,0);
   CX=W<760?W*0.5:W*0.575;
   CY=W<760?H*0.44:H*0.50;
-  SCALE=W<760?Math.min(W*0.46,H*0.30):Math.min(W*0.255,H*0.335);
+  BASE_SCALE=W<760?Math.min(W*0.46,H*0.30):Math.min(W*0.255,H*0.335);
+  SCALE=BASE_SCALE*zoom;
   if(!particles.length)buildParticles();
 }
 window.addEventListener("resize",resize);
@@ -1368,6 +1385,223 @@ function drawStar(c,x,y,r,alpha){
   c.beginPath();c.moveTo(0,-r*4.2);c.lineTo(0,r*4.2);c.stroke();
   c.restore();
 }
+/* ---------------- Santa flyover ----------------
+   Summoned by a ✌️ (index+middle up) or the 🎅 button: Santa's
+   sleigh crosses over the tree top with a starlight trail and
+   sleigh bells, then disappears; summon again any time after. */
+function playBells(){
+  if(!musicWanted)return;
+  tryStartMusic();
+  var tries=0;
+  (function schedule(){
+    if(!audioCtx||audioCtx.state!=="running"){
+      if(++tries<4)setTimeout(schedule,160);
+      return;
+    }
+    var notes=[88,88,88,88,88,88,88,91,84,86,88,86,86,88,86,91];
+    var t0=audioCtx.currentTime+0.05;
+    notes.forEach(function(midi,i){
+      var f=440*Math.pow(2,(midi-69)/12),when=t0+i*0.21;
+      [[1,0.10],[2.76,0.045],[5.4,0.016]].forEach(function(part){
+        var o=audioCtx.createOscillator(),g=audioCtx.createGain();
+        o.type="sine";o.frequency.value=f*part[0];
+        g.gain.setValueAtTime(0,when);
+        g.gain.linearRampToValueAtTime(part[1],when+0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001,when+0.55);
+        o.connect(g);g.connect(audioCtx.destination);
+        o.start(when);o.stop(when+0.6);
+      });
+    });
+  })();
+}
+function summonSanta(){
+  if(santa)return false;
+  santa={t:0,dur:4.6,dir:santaDir,x:0,y:0};
+  santaDir*=-1;
+  playBells();
+  toast("🎅 圣诞老人飞过树顶啦！🔔");
+  return true;
+}
+$("santaBtn").addEventListener("click",function(){
+  if(!summonSanta())toast("🎅 圣诞老人正在飞，飞完再召唤他");
+});
+function drawSanta(dt){
+  /* starlight trail (kept fading after he leaves) */
+  if(santaTrail.length){
+    ctx.save();ctx.globalCompositeOperation="lighter";
+    santaTrail=santaTrail.filter(function(pt){
+      pt.life+=dt;pt.x+=pt.vx*dt;pt.y+=pt.vy*dt;pt.vy+=26*dt;
+      if(pt.life>=pt.max)return false;
+      var a=1-pt.life/pt.max,r=pt.r*(0.5+a);
+      ctx.globalAlpha=a*0.9;ctx.fillStyle=pt.c;
+      ctx.beginPath();ctx.arc(pt.x,pt.y,r,0,6.283);ctx.fill();
+      ctx.strokeStyle="rgba(255,248,226,"+(a*0.75)+")";ctx.lineWidth=1;
+      var sp=r*3.2;
+      ctx.beginPath();
+      ctx.moveTo(pt.x-sp,pt.y);ctx.lineTo(pt.x+sp,pt.y);
+      ctx.moveTo(pt.x,pt.y-sp);ctx.lineTo(pt.x,pt.y+sp);
+      ctx.stroke();
+      return true;
+    });
+    ctx.restore();ctx.globalAlpha=1;
+  }
+  if(!santa)return;
+  santa.t+=dt;
+  var prog=santa.t/santa.dur;
+  if(prog>=1){santa=null;return}
+  var dir=santa.dir;
+  var margin=190;
+  var x=dir>0?-margin+(W+margin*2)*prog:W+margin-(W+margin*2)*prog;
+  var cruiseY=Math.max(84,Math.min(H*0.42,CY-SCALE*1.44));
+  var y=cruiseY-Math.sin(prog*Math.PI)*24+Math.sin(time*2.6)*5;
+  santa.x=x;santa.y=y;
+  var sc=Math.max(0.72,Math.min(1.3,Math.min(W,H)/540));
+  /* emit trail sparkles behind the sleigh */
+  for(var e=0;e<3;e++){
+    santaTrail.push({
+      x:x-dir*(58+Math.random()*36)*sc+(Math.random()-0.5)*16,
+      y:y+(Math.random()-0.5)*30*sc+8*sc,
+      vx:-dir*(26+Math.random()*46),vy:12+Math.random()*30,
+      life:0,max:0.9+Math.random()*0.9,r:1.1+Math.random()*1.9,
+      c:["#ffe9bb","#ffd98a","#ffc7dd","#ffffff"][(Math.random()*4)|0]
+    });
+  }
+  if(santaTrail.length>260)santaTrail.splice(0,santaTrail.length-260);
+
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.scale(dir*sc,sc);
+  ctx.rotate(Math.sin(time*2.6)*0.045);
+  ctx.shadowColor="rgba(255,214,140,.65)";ctx.shadowBlur=18;
+  /* moon-glow halo */
+  var halo=ctx.createRadialGradient(0,0,4,0,0,120);
+  halo.addColorStop(0,"rgba(255,240,205,.30)");
+  halo.addColorStop(1,"rgba(255,240,205,0)");
+  ctx.fillStyle=halo;ctx.beginPath();ctx.arc(0,0,120,0,6.283);ctx.fill();
+  ctx.shadowBlur=0;
+  var gallop=Math.sin(time*9);
+
+  /* ---- reindeer (front) ---- */
+  ctx.strokeStyle="#6e4525";ctx.lineCap="round";
+  /* legs, galloping */
+  ctx.lineWidth=5;
+  [[38,10,52,26+gallop*7],[46,10,34,28-gallop*7],
+   [76,10,92,24-gallop*7],[84,10,72,28+gallop*7]].forEach(function(L){
+    ctx.beginPath();ctx.moveTo(L[0],L[1]);
+    ctx.lineTo((L[0]+L[2])/2+4,(L[1]+L[3])/2);ctx.lineTo(L[2],L[3]);ctx.stroke();
+  });
+  /* body + neck + head */
+  ctx.fillStyle="#8a5a34";
+  ctx.beginPath();ctx.ellipse(62,0,30,15,-0.06,0,6.283);ctx.fill();
+  ctx.beginPath();ctx.ellipse(38,-6,9,6,0.7,0,6.283);ctx.fill(); /* tail */
+  ctx.save();ctx.translate(88,-12);ctx.rotate(-0.55);
+  ctx.beginPath();ctx.ellipse(0,0,10,17,0,0,6.283);ctx.fill();ctx.restore();
+  ctx.beginPath();ctx.ellipse(104,-26,15,9,0.25,0,6.283);ctx.fill();
+  ctx.fillStyle="#a06a3e";
+  ctx.beginPath();ctx.ellipse(114,-22,8,6,0.25,0,6.283);ctx.fill(); /* muzzle */
+  /* antlers */
+  ctx.strokeStyle="#d9b98a";ctx.lineWidth=3;
+  [[98,-34,88,-52],[104,-35,100,-56]].forEach(function(A){
+    ctx.beginPath();ctx.moveTo(A[0],A[1]);
+    ctx.quadraticCurveTo(A[0]-4,(A[1]+A[3])/2,A[2],A[3]);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(A[0]-3,(A[1]+A[3])/2);
+    ctx.lineTo(A[0]-12,(A[1]+A[3])/2-7);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(A[2]+2,A[3]+8);ctx.lineTo(A[2]-6,A[3]+2);ctx.stroke();
+  });
+  /* ear + eye + glowing red nose */
+  ctx.fillStyle="#8a5a34";
+  ctx.beginPath();ctx.ellipse(94,-30,7,3.6,-0.6,0,6.283);ctx.fill();
+  ctx.fillStyle="#241407";
+  ctx.beginPath();ctx.arc(106,-28,2.1,0,6.283);ctx.fill();
+  ctx.save();ctx.shadowColor="#ff3b30";ctx.shadowBlur=14;
+  ctx.fillStyle="#ff4d42";
+  ctx.beginPath();ctx.arc(121,-21,4.6,0,6.283);ctx.fill();ctx.restore();
+  /* harness collar + bells */
+  ctx.strokeStyle="#c2274b";ctx.lineWidth=5;
+  ctx.beginPath();ctx.moveTo(84,-20);ctx.quadraticCurveTo(92,-6,86,8);ctx.stroke();
+  ctx.fillStyle="#ffd98a";
+  [0.25,0.55,0.85].forEach(function(f){
+    ctx.beginPath();ctx.arc(84+8*Math.sin(f*2.4),-20+28*f,2.6,0,6.283);ctx.fill();
+  });
+  /* reins back to Santa's hand */
+  ctx.strokeStyle="rgba(255,217,138,.9)";ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(88,-14);
+  ctx.quadraticCurveTo(30,-24,-14,-16);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(86,4);
+  ctx.quadraticCurveTo(28,-2,-14,-12);ctx.stroke();
+
+  /* ---- sleigh ---- */
+  ctx.strokeStyle="#e8b34b";ctx.lineWidth=3.4;
+  ctx.beginPath();ctx.moveTo(-88,26);ctx.lineTo(8,26);
+  ctx.quadraticCurveTo(26,26,24,12);ctx.stroke();           /* runner */
+  ctx.lineWidth=2.6;
+  ctx.beginPath();ctx.moveTo(-64,26);ctx.lineTo(-58,14);
+  ctx.moveTo(-18,26);ctx.lineTo(-16,14);ctx.stroke();        /* struts */
+  var sleighGrad=ctx.createLinearGradient(0,-8,0,20);
+  sleighGrad.addColorStop(0,"#e0345a");sleighGrad.addColorStop(1,"#8f1d3a");
+  ctx.fillStyle=sleighGrad;
+  ctx.beginPath();
+  ctx.moveTo(-84,-4);
+  ctx.quadraticCurveTo(-88,16,-66,18);
+  ctx.lineTo(2,18);
+  ctx.quadraticCurveTo(22,16,20,-2);
+  ctx.quadraticCurveTo(10,4,-6,2);
+  ctx.lineTo(-58,0);
+  ctx.quadraticCurveTo(-76,-2,-84,-4);
+  ctx.closePath();ctx.fill();
+  ctx.strokeStyle="#ffd98a";ctx.lineWidth=2.4;
+  ctx.beginPath();ctx.moveTo(-84,-4);
+  ctx.quadraticCurveTo(-40,4,20,-2);ctx.stroke();            /* gold trim */
+  ctx.fillStyle="#ffe9bb";
+  [-58,-36,-14].forEach(function(sx){
+    ctx.beginPath();ctx.arc(sx,11,2.4,0,6.283);ctx.fill();
+  });
+
+  /* gift sack behind Santa */
+  ctx.fillStyle="#1f7a5c";
+  ctx.beginPath();ctx.ellipse(-62,-16,17,19,0.15,0,6.283);ctx.fill();
+  ctx.fillStyle="#c2274b";ctx.fillRect(-74,-38,13,13);
+  ctx.fillStyle="#ffd98a";ctx.fillRect(-69.5,-38,3.4,13);
+  ctx.fillStyle="#2f7fd0";ctx.fillRect(-56,-42,11,11);
+  ctx.fillStyle="#ffffff";ctx.fillRect(-52.5,-42,3,11);
+
+  /* ---- Santa ---- */
+  ctx.fillStyle="#d92b47";                                    /* suit */
+  ctx.beginPath();ctx.ellipse(-30,-16,17,20,0.08,0,6.283);ctx.fill();
+  ctx.fillStyle="#ffffff";                                    /* fur trim */
+  ctx.beginPath();ctx.ellipse(-30,-2,16,5,0,0,6.283);ctx.fill();
+  ctx.fillStyle="#3a2a1a";ctx.fillRect(-44,-13,28,5);         /* belt */
+  ctx.fillStyle="#ffd98a";ctx.fillRect(-33,-13.5,7,6);       /* buckle */
+  /* arm holding the reins */
+  ctx.strokeStyle="#d92b47";ctx.lineWidth=9;
+  ctx.beginPath();ctx.moveTo(-24,-24);
+  ctx.quadraticCurveTo(-18,-18,-14,-15);ctx.stroke();
+  ctx.fillStyle="#f2c49b";
+  ctx.beginPath();ctx.arc(-13,-15,4.6,0,6.283);ctx.fill();
+  /* beard + face */
+  ctx.fillStyle="#ffffff";
+  ctx.beginPath();ctx.ellipse(-24,-34,13,16,0.1,0,6.283);ctx.fill();
+  ctx.fillStyle="#f6cfa8";
+  ctx.beginPath();ctx.ellipse(-26,-46,10.5,9.5,0,0,6.283);ctx.fill();
+  ctx.fillStyle="#e88ca0";
+  ctx.beginPath();ctx.arc(-19,-42,3.4,0,6.283);ctx.fill();    /* cheek */
+  ctx.fillStyle="#241407";
+  ctx.beginPath();ctx.arc(-21,-48,1.7,0,6.283);ctx.fill();   /* eye */
+  ctx.fillStyle="#ffffff";
+  ctx.beginPath();ctx.ellipse(-20,-40,7,4.6,0.3,0,6.283);ctx.fill(); /* moustache */
+  /* hat */
+  ctx.fillStyle="#d92b47";
+  ctx.beginPath();
+  ctx.moveTo(-38,-52);
+  ctx.quadraticCurveTo(-34,-70,-14,-68);
+  ctx.quadraticCurveTo(-26,-60,-24,-52);
+  ctx.closePath();ctx.fill();
+  ctx.fillStyle="#ffffff";
+  ctx.beginPath();ctx.ellipse(-30,-52,12,4.6,-0.06,0,6.283);ctx.fill();
+  ctx.beginPath();ctx.arc(-13,-68,5.4,0,6.283);ctx.fill();   /* pompom */
+  ctx.restore();
+}
+
 function frame(ts){
   requestAnimationFrame(frame);
   var rawDt=(ts-lastTs)/1000||0.016;
@@ -1379,6 +1613,9 @@ function frame(ts){
     if(frameEma>34&&quality>0.55)quality=Math.max(0.55,quality-0.15);
     else if(frameEma<15&&quality<1)quality=Math.min(1,quality+0.15);
   }
+  zoom+=(zoomTarget-zoom)*Math.min(1,dt*3.4);
+  if(Math.abs(zoomTarget-zoom)<0.001)zoom=zoomTarget;
+  SCALE=BASE_SCALE*zoom;
   if(autoRotate&&!dragging&&!viewerOpen&&performance.now()>handControlUntil)rotY+=dt*0.22;
   if(!dragging&&Math.abs(rotVel)>0.0004){rotY+=rotVel;rotVel*=0.94}
   scatter+=(scatterTarget-scatter)*Math.min(1,dt*(scatterTarget>scatter?3.4:2.8));
@@ -1573,6 +1810,7 @@ function frame(ts){
     ctx.beginPath();ctx.arc(sx,f.y*H,f.r,0,6.283);ctx.fill();
   });
   ctx.globalAlpha=1;
+  drawSanta(dt);
 
   /* pinch cursor + aim highlight (uses last frame's card positions) */
   var cursorEl=$("pinchCursor");
@@ -1662,6 +1900,9 @@ var gestureOn=false,gestureLoading=false,handsObj=null,cameraObj=null;
    stops that same pose from instantly scattering/gathering).
    open palm = scatter galaxy at once | fist = gather tree at once
    either pose moving left/right = rotate following the hand
+   index finger only moving left/right = rotate too
+   palm size (hand distance) = whole-scene zoom, near big far small
+   ✌️ victory = summon Santa's sleigh over the tree top
    (the pose picks scatter vs gather; sideways travel always rotates)
    index finger only = aiming pose. 2-frame confirm, angle+distance
    finger checks on EMA-smoothed landmarks, pinch latch 0.42/0.60,
@@ -1672,8 +1913,12 @@ var sm={
   openStillSince:0,lastMoveAt:0,cooldownUntil:0,
   pinchHeld:false,pinchLatch:false,releaseFrames:0,pinchGraceUntil:0,
   smoothLm:null,lastSeenAt:0,lostSince:0,
-  fistCloseFrames:0,viewerGraceUntil:0,poseLock:""
+  fistCloseFrames:0,viewerGraceUntil:0,poseLock:"",
+  scaleSmooth:null,santaArmed:true
 };
+function zoomNote(){
+  return Math.abs(zoom-1)>0.14?" · 画面×"+zoom.toFixed(1):"";
+}
 var HAND_CONNECTIONS=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
 function setGStatus(txt){$("gStatus").textContent=txt}
 function aimCap(){return aimedIndex>=0&&cards[aimedIndex]?cards[aimedIndex].cap:""}
@@ -1734,12 +1979,16 @@ function classify(lm){
     pinch:dist(lm[4],lm[8])/scale,scale:scale,
     count:count,curled:curled,othersExt:othersExt,othersCurled:othersCurled,
     idx:f[0].ext,mid:f[1].ext,ring:f[2].ext,pinky:f[3].ext,
+    ringCurled:f[2].curled,pinkyCurled:f[3].curled,
     cx:1-(lm[0].x+lm[9].x)/2,cy:(lm[0].y+lm[9].y)/2 /* mirrored x */
   };
 }
 function rawGesture(g){
   /* pointing (index up, rest curled) is its own pose, not a fist */
   if(g.idx&&g.count===1&&g.othersCurled>=2)return "index";
+  /* ✌️ victory (index+middle up, ring+pinky down) summons Santa */
+  if(g.idx&&g.mid&&g.count===2&&!g.ring&&!g.pinky&&
+     (g.ringCurled||g.pinkyCurled))return "victory";
   /* fist next: 3 of 4 fingers curled is enough, and a fist must
      never be stolen by the thumb resting near the index tip */
   if(g.curled>=3)return "fist";
@@ -1779,6 +2028,7 @@ function onHands(results){
     if(now-sm.lostSince>1200){sm.candidate="";sm.candidateFrames=0;sm.pinchLatch=false}
     sm.palmSmooth=null;sm.palmPrev=null;sm.palmVel=0;sm.rotateAnchor=null;
     sm.openStillSince=0;sm.releaseFrames=0;sm.prevRaw="";sm.fistCloseFrames=0;
+    sm.scaleSmooth=null;zoomTarget=1;sm.santaArmed=true;
     cursor.visible=false;cursor.pinching=false;aimedIndex=-1;
     setGStatus(sm.pinchHeld&&viewerOpen
       ?"没看到手 · 照片先拿着，手放回镜头中央"
@@ -1808,6 +2058,12 @@ function onHands(results){
   });
 
   var g=classify(lm);
+  /* hand distance -> zoom: palm size is the depth signal.
+     scale ~0.16 (comfortable distance) = ×1, nearer grows the
+     whole scene, farther shrinks it; smoothed so it glides. */
+  sm.scaleSmooth=sm.scaleSmooth===null?g.scale:sm.scaleSmooth*0.72+g.scale*0.28;
+  zoomTarget=Math.max(0.6,Math.min(2.0,Math.pow(sm.scaleSmooth/0.16,0.9)));
+  /* (santa re-arms below once the pose is known) */
   /* cursor = thumb/index midpoint, mirrored, slightly expanded so
      edge photos are reachable without the hand leaving the frame */
   var px=1-(lm[4].x+lm[8].x)/2,py=(lm[4].y+lm[8].y)/2;
@@ -1818,6 +2074,7 @@ function onHands(results){
   cursor.pinchRatio=g.pinch;
   if(g.pinch>0.60)sm.pinchLatch=false;
   var raw=rawGesture(g);
+  if(raw!=="victory")sm.santaArmed=true;
   cursor.pinching=(raw==="pinch"||g.pinch<0.45);
   if(sm.poseLock&&raw!==sm.poseLock)sm.poseLock="";
   if(raw==="pinch"&&g.pinch<0.42)sm.pinchLatch=true;
@@ -1833,7 +2090,7 @@ function onHands(results){
   var palmDx=sm.palmPrev===null?0:sm.palmSmooth-sm.palmPrev;
   sm.palmVel=sm.palmVel*0.55+palmDx*0.45;
   if(sm.rotateAnchor===null)sm.rotateAnchor=sm.palmSmooth;
-  if((raw==="open"||raw==="fist")&&sm.prevRaw!==raw){
+  if((raw==="open"||raw==="fist"||raw==="index")&&sm.prevRaw!==raw){
     /* entering a rotating pose: anchor here so the pose change
        itself never jump-rotates; travel from now on rotates */
     sm.rotateAnchor=sm.palmSmooth;sm.openStillSince=0;
@@ -1904,6 +2161,22 @@ function onHands(results){
   }
   sm.releaseFrames=0;
 
+  /* --- ✌️ victory: summon Santa over the tree top (once per
+         pose; lower the hand and raise ✌️ again to re-summon) --- */
+  if(raw==="victory"){
+    sm.openStillSince=0;rotVel*=0.8;sm.rotateAnchor=sm.palmSmooth;
+    handControlUntil=now+450;
+    if(confirmed&&sm.santaArmed){
+      sm.santaArmed=false;
+      if(summonSanta())
+        setGStatus("已识别：比耶 ✌️ 圣诞老人飞过树顶 🎅🔔");
+      else
+        setGStatus("✌️ 圣诞老人正在飞，飞完再比耶召唤");
+    }else if(santa)setGStatus("🎅 圣诞老人正在飞过树顶…"+zoomNote());
+    else setGStatus(seen+"比耶 ✌️ 召唤圣诞老人"+zoomNote());
+    return;
+  }
+
   /* --- pinch: grab exactly the highlighted (aimed) photo --- */
   if(raw==="pinch"){
     sm.openStillSince=0;rotVel*=0.8;sm.rotateAnchor=sm.palmSmooth;
@@ -1941,7 +2214,7 @@ function onHands(results){
     if(sm.poseLock==="fist")
       setGStatus("✊ 握拳 · 换个姿势后再握拳收回 · 左右移动旋转");
     else
-      setGStatus(seen+"✊ 握拳收回 · 左右移动旋转"+(fistTurning?"中":""));
+      setGStatus(seen+"✊ 握拳收回 · 左右移动旋转"+(fistTurning?"中":"")+zoomNote());
     return;
   }
 
@@ -1957,16 +2230,20 @@ function onHands(results){
     if(sm.poseLock==="open")
       setGStatus("🖐 张开 · 换个姿势后再张手散开 · 左右移动旋转");
     else
-      setGStatus(seen+"🖐 张开散开 · 左右移动旋转"+(palmTurning?"中":""));
+      setGStatus(seen+"🖐 张开散开 · 左右移动旋转"+(palmTurning?"中":"")+zoomNote());
     return;
   }
-  sm.openStillSince=0;sm.rotateAnchor=sm.palmSmooth;rotVel*=0.85;
+  sm.openStillSince=0;
+  if(raw!=="index"){sm.rotateAnchor=sm.palmSmooth;rotVel*=0.85}
 
-  /* --- index finger only: the aiming pose, triggers nothing --- */
+  /* --- index finger only: sideways travel rotates the tree
+         following the finger (same feel as palm/fist), and the
+         cursor still aims so a pinch grabs the lit photo --- */
   if(raw==="index"){
-    setGStatus(aimCap()
-      ?"☝ 对准「"+aimCap()+"」· 拇指靠过来捏住拿起"
-      :seen+"只伸食指 ☝ 移动手对准照片");
+    handControlUntil=now+450;
+    var idxTurning=applyHandRotation(now);
+    setGStatus("☝ 食指左右移动旋转"+(idxTurning?"中":"")+
+      (aimCap()?" · 对准「"+aimCap()+"」捏住拿起":"")+zoomNote());
     return;
   }
   /* neutral: the cursor is aiming, so say what a pinch would grab */
@@ -1974,10 +2251,10 @@ function onHands(results){
   else if(g.pinch<0.72&&g.othersExt>=1)
     setGStatus("对准「"+aimCap()+"」· 再捏紧一点拿起 🤏");
   else if(aimCap())
-    setGStatus("对准「"+aimCap()+"」· 捏住拿起这张 🤏");
+    setGStatus("对准「"+aimCap()+"」· 捏住拿起这张 🤏"+zoomNote());
   else if(g.count>=2)setGStatus("未识别：再张开一点 🖐");
   else if(g.curled>=2)setGStatus("未识别：再握紧一点 ✊");
-  else setGStatus("移动手对准照片，捏住拿起 🤏");
+  else setGStatus("移动手对准照片，捏住拿起 🤏"+zoomNote());
 }
 $("gestureBtn").addEventListener("click",function(){
   var btn=this;
@@ -1988,6 +2265,7 @@ $("gestureBtn").addEventListener("click",function(){
     sm.palmSmooth=null;sm.palmPrev=null;sm.palmVel=0;sm.rotateAnchor=null;
     sm.openStillSince=0;sm.smoothLm=null;sm.lastSeenAt=0;sm.lostSince=0;
     sm.fistCloseFrames=0;sm.poseLock="";handControlUntil=0;
+    sm.scaleSmooth=null;zoomTarget=1;sm.santaArmed=true;
     cursor.visible=false;cursor.pinching=false;aimedIndex=-1;
     if(cameraObj&&cameraObj.stop)cameraObj.stop();
     var v=$("camVideo");
@@ -2024,7 +2302,7 @@ $("gestureBtn").addEventListener("click",function(){
       $("camVideo").style.display="block";
       $("camHint").style.display="none";
       setGStatus("把手伸到镜头中央 ✋ 光线亮一点");
-      toast("手势开好啦：🖐 张开散开 · ✊ 握拳收回 · 左右移动旋转 · 捏住拿照片",3600);
+      toast("手势开好啦：🖐散开 ✊收回 ☝食指左右移旋转 · 靠近镜头放大 · ✌️召唤圣诞老人 · 捏住拿照片",4200);
     })
     .catch(function(err){
       gestureLoading=false;
@@ -2034,7 +2312,7 @@ $("gestureBtn").addEventListener("click",function(){
 });
 
 syncScatterBtn();
-setTimeout(function(){toast("点「散开」散成星河 ✨ 上传实况照片，捏住自动播放",3400)},700);
+setTimeout(function(){toast("点「散开」散成星河 ✨ 点🎅召唤圣诞老人 · 上传实况照片捏住自动播放",3600)},700);
 })();
 </script>
 </body>
