@@ -717,7 +717,7 @@
   var camWrap = document.getElementById("camWrap");
   var camLabel = document.getElementById("camLabel");
   var camStream = null, handsObj = null, camObj = null, gestureLoading = false;
-  var prevFingerAng = null, fingerSpin = 0;
+  var prevFingerAng = null, fingerSpin = 0, handTrail = [];
 
   function loadScript(src) {
     return new Promise(function (resolve, reject) {
@@ -751,7 +751,7 @@
       handsObj = new window.Hands({
         locateFile: function (f) { return handsBase + f; }
       });
-      handsObj.setOptions({ maxNumHands: 1, modelComplexity: 0, minDetectionConfidence: 0.6, minTrackingConfidence: 0.5 });
+      handsObj.setOptions({ maxNumHands: 1, modelComplexity: 0, minDetectionConfidence: 0.45, minTrackingConfidence: 0.4 });
       handsObj.onResults(function (res) {
         if (!gestureOn) return;
         if (res.multiHandLandmarks && res.multiHandLandmarks.length) {
@@ -763,30 +763,37 @@
           tips.forEach(function (i) { sum += dist(wrist, lm[i]); });
           var ratio = (sum / tips.length) / palm; // 握拳≈0.9 张手≈1.9
           var target = Math.max(0, Math.min(1, (ratio - 1.02) / 0.72));
-          // 食指绕掌心画圈 -> 圣诞树跟着转
-          var palmC = lm[9], tip = lm[8];
-          var fdx = tip.x - palmC.x, fdy = tip.y - palmC.y;
-          var fr = Math.sqrt(fdx * fdx + fdy * fdy) / palm;
-          fingerSpin *= 0.82;
-          if (fr > 0.55) {
-            var fang = Math.atan2(fdy, fdx);
-            if (prevFingerAng !== null) {
-              var dAng = fang - prevFingerAng;
-              while (dAng > Math.PI) dAng -= Math.PI * 2;
-              while (dAng < -Math.PI) dAng += Math.PI * 2;
-              if (Math.abs(dAng) < 1.2) { // 前置摄像头镜像，取反才跟手指方向一致
-                rotAngle -= dAng * 1.6;
-                rotVel = rotVel * 0.6 - dAng * 0.012;
-                fingerSpin += Math.abs(dAng);
+          // 手/食指在镜头前画圈 -> 圣诞树跟着转（看指尖轨迹绕轨迹中心的角度）
+          var tip = lm[8];
+          handTrail.push({ x: tip.x, y: tip.y });
+          if (handTrail.length > 36) handTrail.shift();
+          fingerSpin *= 0.86;
+          if (handTrail.length >= 12) {
+            var cx = 0, cy = 0;
+            handTrail.forEach(function (pt) { cx += pt.x; cy += pt.y; });
+            cx /= handTrail.length; cy /= handTrail.length;
+            var fdx = tip.x - cx, fdy = tip.y - cy;
+            var fr = Math.sqrt(fdx * fdx + fdy * fdy);
+            if (fr > 0.035) {
+              var fang = Math.atan2(fdy, fdx);
+              if (prevFingerAng !== null) {
+                var dAng = fang - prevFingerAng;
+                while (dAng > Math.PI) dAng -= Math.PI * 2;
+                while (dAng < -Math.PI) dAng += Math.PI * 2;
+                if (Math.abs(dAng) < 0.9) {
+                  rotAngle -= dAng * 2.2; // 前置摄像头镜像取反
+                  rotVel = rotVel * 0.55 - dAng * 0.02;
+                  fingerSpin += Math.abs(dAng);
+                }
               }
-            }
-            prevFingerAng = fang;
-          } else prevFingerAng = null;
-          if (fingerSpin > 0.35) target = Math.min(target, 0.12); // 转圈时先聚成树
+              prevFingerAng = fang;
+            } else prevFingerAng = null;
+          }
+          if (fingerSpin > 0.22) target = Math.min(target, 0.12); // 转圈时先聚成树
           gestureScatter = gestureScatter === null ? target : gestureScatter + (target - gestureScatter) * 0.35;
-          camLabel.textContent = fingerSpin > 0.35 ? "☝️ 手指转圈·圣诞树跟着转！" : (target > 0.55 ? "🖐️ 张手·散开！" : (target < 0.3 ? "✊ 握拳·聚回！" : "🤏 半张半合…"));
+          camLabel.textContent = fingerSpin > 0.22 ? "☝️ 手指转圈·圣诞树跟着转！" : (target > 0.55 ? "🖐️ 张手·散开！" : (target < 0.3 ? "✊ 握拳·聚回！" : "🤏 半张半合…"));
         } else {
-          prevFingerAng = null; camLabel.textContent = "找手手…把手放镜头前";
+          prevFingerAng = null; handTrail = []; camLabel.textContent = "找手手…把手放镜头前";
         }
       });
       camObj = new window.Camera(video, {
