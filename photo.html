@@ -184,8 +184,12 @@ header .brand b{color:#ffd98a;font-weight:600}
   max-height:0;opacity:0;visibility:hidden;pointer-events:none;
   transition:max-height .38s cubic-bezier(.22,1,.36,1),opacity .2s,visibility 0s .38s;
 }
-#camWrap{position:relative;width:100%;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:rgba(4,7,26,.75);border:1px solid rgba(190,205,255,.18)}
-#camVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);opacity:.55;display:none}
+#camWrap{position:relative;width:100%;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:radial-gradient(120% 110% at 50% 38%,rgba(38,54,120,.55),rgba(4,7,26,.88) 72%);border:1px solid rgba(190,205,255,.18)}
+/* The camera feed itself is never shown — no portrait in the panel.
+   The video stays rendered (opacity:0, not display:none while running)
+   so every browser keeps decoding frames for gesture recognition;
+   only the hand skeleton drawn on #camCanvas is visible. */
+#camVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);opacity:0;pointer-events:none;display:none}
 #camCanvas{position:absolute;inset:0;width:100%;height:100%}
 #camHint{position:absolute;inset:0;display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:center;color:rgba(205,216,250,.75);font-size:11px;letter-spacing:.08em;text-align:center;padding:6px}
 #gStatus{margin:8px 2px 6px;font-size:12.5px;font-weight:600;color:#ffd98a;min-height:18px;letter-spacing:.04em}
@@ -413,7 +417,7 @@ header .brand b{color:#ffd98a;font-weight:600}
   </button>
   <div id="gestureBody">
   <div id="camWrap">
-    <video id="camVideo" autoplay playsinline webkit-playsinline muted></video>
+    <video id="camVideo" autoplay playsinline webkit-playsinline muted aria-hidden="true" tabindex="-1"></video>
     <canvas id="camCanvas" width="296" height="222"></canvas>
     <div id="camHint"><span style="font-size:22px">✋</span><span>点下方「手势」<br>开摄像头玩</span></div>
   </div>
@@ -2465,13 +2469,13 @@ function loadHandsModel(gen){
   var tick=setInterval(function(){
     if(gen!==gestureGen){clearInterval(tick);return}
     var secs=Math.round((Date.now()-startedAt)/1000);
-    setGStatus("摄像头已打开 · 加载手势模型中…已等 "+secs+" 秒（首次约 12MB，线路 "+
+    setGStatus("手势识别准备中 · 加载模型中…已等 "+secs+" 秒（首次约 12MB，线路 "+
       line+"/"+MP_BASES.length+"，连 Wi-Fi 更快，再点「手势」可取消）");
   },1000);
   function attempt(i){
     if(i>=MP_BASES.length)return Promise.reject(new Error("model-load-failed"));
     var base=MP_BASES[i];line=i+1;
-    setGStatus("摄像头已打开 · 正在加载手势模型…（首次约 12MB，线路 "+line+"/"+MP_BASES.length+"）");
+    setGStatus("手势识别准备中 · 正在加载模型…（首次约 12MB，线路 "+line+"/"+MP_BASES.length+"）");
     var load=window.Hands?Promise.resolve()
       :loadScript(base+"hands.js",12000);
     return load.then(function(){
@@ -2616,6 +2620,30 @@ function applyHandRotation(now){
   sm.lastMoveAt=now;
   return true;
 }
+/* Skeleton-only panel: with the camera picture hidden, an empty box
+   would look broken while loading or when no hand is in frame, so
+   those states draw a faint guide instead of any camera image. */
+function drawCamPlaceholder(main,sub){
+  var cvs=$("camCanvas"),c=cvs.getContext("2d");
+  var w=cvs.width,h=cvs.height;
+  c.clearRect(0,0,w,h);
+  c.save();
+  c.strokeStyle="rgba(255,217,138,.4)";c.lineWidth=2;c.setLineDash([7,7]);
+  c.beginPath();c.arc(w/2,h/2-14,52,0,6.283);c.stroke();
+  c.setLineDash([]);
+  c.textAlign="center";c.textBaseline="middle";
+  c.font="44px sans-serif";
+  c.globalAlpha=.85;c.fillText("✋",w/2,h/2-14);c.globalAlpha=1;
+  c.fillStyle="rgba(255,233,187,.92)";
+  c.font="600 21px 'PingFang SC','Microsoft YaHei',sans-serif";
+  c.fillText(main,w/2,h-42);
+  if(sub){
+    c.fillStyle="rgba(195,207,245,.72)";
+    c.font="17px 'PingFang SC','Microsoft YaHei',sans-serif";
+    c.fillText(sub,w/2,h-16);
+  }
+  c.restore();
+}
 function onHands(results){
   var cvs=$("camCanvas"),c=cvs.getContext("2d");
   c.clearRect(0,0,cvs.width,cvs.height);
@@ -2632,6 +2660,7 @@ function onHands(results){
     setGStatus(sm.pinchHeld&&viewerOpen
       ?"没看到手 · 照片先拿着，手放回镜头中央"
       :"没看到手 · 放镜头中央，光线亮一点");
+    drawCamPlaceholder("把手伸到镜头中央","只识别手势，不显示人像");
     return;
   }
   var gap=sm.lastSeenAt?now-sm.lastSeenAt:0;
@@ -2885,8 +2914,8 @@ $("gestureBtn").addEventListener("click",function(){
     toast("已取消，再点「手势」重试");
     return;
   }
-  /* Expand the help panel so the camera preview, skeleton and the
-     loading/failure status are actually visible. */
+  /* Expand the help panel so the hand skeleton (never the camera
+     picture) and the loading/failure status are actually visible. */
   if(typeof setGesturePanel==="function")setGesturePanel(true);
   if(!window.isSecureContext||
      !navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
@@ -2899,9 +2928,10 @@ $("gestureBtn").addEventListener("click",function(){
   var gen=++gestureGen;
   btn.classList.add("on");
   /* Camera FIRST, inside the tap: the permission prompt appears at
-     once and the preview proves the camera works, instead of the
-     old order (download model from a possibly-unreachable CDN,
-     then ask for the camera) which looked like a dead button. */
+     once and the panel switches to its skeleton-only guide, instead
+     of the old order (download model from a possibly-unreachable
+     CDN, then ask for the camera) which looked like a dead button.
+     The feed itself is never displayed — recognition only. */
   setGStatus("正在打开摄像头…请允许摄像头权限 📷");
   toast("正在开摄像头，允许一下就能手势控制 ✋");
   getCameraStream().then(function(stream){
@@ -2913,11 +2943,15 @@ $("gestureBtn").addEventListener("click",function(){
     var video=$("camVideo");
     video.muted=true;video.playsInline=true;
     video.srcObject=stream;
+    /* rendered but invisible (opacity:0 in CSS): frames keep flowing
+       to the recogniser, yet no portrait ever appears in the panel —
+       only the hand skeleton on the canvas above it */
     video.style.display="block";
     $("camHint").style.display="none";
+    drawCamPlaceholder("手势识别准备中…","只识别手势，不显示人像");
     var playPromise=video.play();
     if(playPromise&&playPromise.catch)playPromise.catch(function(){});
-    setGStatus("摄像头已打开 ✓ 正在加载手势模型…");
+    setGStatus("正在加载手势模型…只识别手势，不显示人像");
     return loadHandsModel(gen);
   }).then(function(){
     if(gen!==gestureGen)throw new Error("cancelled");
