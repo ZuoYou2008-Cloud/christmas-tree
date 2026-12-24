@@ -185,7 +185,7 @@ header .brand b{color:#ffd98a;font-weight:600}
   transition:max-height .38s cubic-bezier(.22,1,.36,1),opacity .2s,visibility 0s .38s;
 }
 #camWrap{position:relative;width:100%;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:rgba(4,7,26,.75);border:1px solid rgba(190,205,255,.18)}
-#camVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);opacity:0;display:none}
+#camVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);opacity:.55;display:none}
 #camCanvas{position:absolute;inset:0;width:100%;height:100%}
 #camHint{position:absolute;inset:0;display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:center;color:rgba(205,216,250,.75);font-size:11px;letter-spacing:.08em;text-align:center;padding:6px}
 #gStatus{margin:8px 2px 6px;font-size:12.5px;font-weight:600;color:#ffd98a;min-height:18px;letter-spacing:.04em}
@@ -413,7 +413,7 @@ header .brand b{color:#ffd98a;font-weight:600}
   </button>
   <div id="gestureBody">
   <div id="camWrap">
-    <video id="camVideo" playsinline muted></video>
+    <video id="camVideo" autoplay playsinline webkit-playsinline muted></video>
     <canvas id="camCanvas" width="296" height="222"></canvas>
     <div id="camHint"><span style="font-size:22px">✋</span><span>点下方「手势」<br>开摄像头玩</span></div>
   </div>
@@ -2329,7 +2329,7 @@ function frame(ts){
 requestAnimationFrame(frame);
 
 /* ---------------- gesture: MediaPipe Hands via jsDelivr ---------------- */
-var gestureOn=false,gestureLoading=false,handsObj=null,cameraObj=null;
+var gestureOn=false,gestureLoading=false,handsObj=null;
 /* Gesture state machine (no conflicts):
    A gold cursor ring follows the thumb/index midpoint; the photo it
    aims at (nearest, front cards weighted first, hysteresis against
@@ -2362,10 +2362,169 @@ function zoomNote(){
 var HAND_CONNECTIONS=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
 function setGStatus(txt){$("gStatus").textContent=txt}
 function aimCap(){return aimedIndex>=0&&cards[aimedIndex]?cards[aimedIndex].cap:""}
-function loadScript(src){
+/* Script/model loading must never hang forever: every step has a
+   timeout and the MediaPipe files are tried on several CDN mirrors,
+   because a single CDN is often slow or unreachable on mobile
+   networks — that used to leave the 手势 button looking dead, with
+   the camera permission prompt never even appearing. */
+function loadScript(src,timeoutMs){
   return new Promise(function(resolve,reject){
-    var s=document.createElement("script");s.src=src;
-    s.onload=resolve;s.onerror=reject;document.head.appendChild(s);
+    var s=document.createElement("script"),done=false;
+    var timer=setTimeout(function(){
+      if(done)return;done=true;s.onload=s.onerror=null;
+      reject(new Error("timeout"));
+    },timeoutMs||12000);
+    s.src=src;s.async=true;
+    s.onload=function(){
+      if(done)return;done=true;clearTimeout(timer);resolve();
+    };
+    s.onerror=function(){
+      if(done)return;done=true;clearTimeout(timer);
+      reject(new Error("load-failed"));
+    };
+    document.head.appendChild(s);
+  });
+}
+function withTimeout(promise,ms){
+  return Promise.race([promise,new Promise(function(resolve,reject){
+    setTimeout(function(){reject(new Error("timeout"))},ms);
+  })]);
+}
+/* Mirror order matters: the model is ~12MB on first load (6MB wasm
+   + 4.3MB packed assets + 2MB lite landmark model), so the China
+   npm mirror goes first for mainland networks, then jsDelivr's
+   alternate hosts, then unpkg. (staticfile/bootcdn don't host
+   @mediapipe/hands at all — checked, they 404.) Files are version
+   pinned, so repeat visits come from the browser cache. */
+var MP_BASES=[
+  "https://registry.npmmirror.com/@mediapipe/hands/0.4.1675469240/files/",
+  "https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/",
+  "https://fastly.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/",
+  "https://gcore.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/",
+  "https://unpkg.com/@mediapipe/hands@0.4.1675469240/"
+];
+var handsReady=false,camStream=null,frameRaf=0,frameBusy=false,
+    lastFrameAt=0,gestureGen=0,sendFailures=0;
+function inWeChat(){return /MicroMessenger/i.test(navigator.userAgent||"")}
+/* Turn a getUserMedia failure into a Chinese reason + what to do,
+   instead of the old English popup from camera_utils (which is
+   also blocked outright inside some in-app browsers / iframes). */
+function cameraErrorText(err){
+  var name=(err&&err.name)||"";
+  if(!window.isSecureContext)
+    return "摄像头需要 HTTPS 安全连接：请用 https:// 开头的链接打开，再点「手势」重试";
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)
+    return inWeChat()
+      ?"微信内置浏览器不支持调用摄像头：点右上角「···」→「在浏览器打开」，用系统浏览器打开后再点「手势」"
+      :"这个浏览器不支持调用摄像头：请换最新版 Chrome / Safari 打开，再点「手势」重试";
+  if(name==="NotAllowedError"||name==="PermissionDeniedError"||name==="SecurityError")
+    return inWeChat()
+      ?"摄像头权限被拒绝：微信里常拦摄像头，点右上角「···」用系统浏览器打开，并允许摄像头权限后重试"
+      :"摄像头权限被拒绝：点地址栏的锁/权限图标 → 允许「摄像头」，再点「手势」重试";
+  if(name==="NotFoundError"||name==="DevicesNotFoundError")
+    return "没找到摄像头：确认设备有前置摄像头、没被禁用，再点「手势」重试";
+  if(name==="NotReadableError"||name==="TrackStartError")
+    return "摄像头被其他应用占用：关掉正在用的相机/微信视频通话，再点「手势」重试";
+  if(name==="OverconstrainedError"||name==="ConstraintNotSatisfiedError")
+    return "这台设备的摄像头参数不兼容：换系统浏览器（Chrome / Safari）打开再试";
+  if(name==="AbortError")
+    return "摄像头打开被中断了：再点一次「手势」重试";
+  return "摄像头没打开（"+(name||"未知错误")+"）：允许摄像头权限，或换系统浏览器打开后点「手势」重试";
+}
+/* Tolerant constraints only (ideal, never exact), loosening step by
+   step if the device rejects them. Permission denials are NOT
+   retried, so the user never gets stacked permission prompts. */
+function getCameraStream(){
+  var tries=[
+    {video:{facingMode:{ideal:"user"},width:{ideal:640},
+            height:{ideal:480},frameRate:{ideal:30,max:30}},audio:false},
+    {video:{facingMode:{ideal:"user"}},audio:false},
+    {video:true,audio:false}
+  ];
+  function attempt(i){
+    return navigator.mediaDevices.getUserMedia(tries[i]).catch(function(err){
+      var name=(err&&err.name)||"";
+      var retryable=name==="OverconstrainedError"||
+        name==="ConstraintNotSatisfiedError"||name==="NotFoundError"||
+        name==="TypeError";
+      if(retryable&&i<tries.length-1)return attempt(i+1);
+      throw err;
+    });
+  }
+  return attempt(0);
+}
+/* Load the Hands model, mirror by mirror, and only call it ready
+   after initialize() resolves — previously the wasm/model files
+   loaded lazily on the first frame and a failure there silently
+   killed the frame loop while the UI claimed success. */
+function loadHandsModel(gen){
+  if(handsObj&&handsReady)return Promise.resolve();
+  var startedAt=Date.now(),line=1;
+  /* live elapsed-time progress, so a slow first download reads as
+     "still loading" instead of "broken"; tap 手势 again to cancel */
+  var tick=setInterval(function(){
+    if(gen!==gestureGen){clearInterval(tick);return}
+    var secs=Math.round((Date.now()-startedAt)/1000);
+    setGStatus("摄像头已打开 · 加载手势模型中…已等 "+secs+" 秒（首次约 12MB，线路 "+
+      line+"/"+MP_BASES.length+"，连 Wi-Fi 更快，再点「手势」可取消）");
+  },1000);
+  function attempt(i){
+    if(i>=MP_BASES.length)return Promise.reject(new Error("model-load-failed"));
+    var base=MP_BASES[i];line=i+1;
+    setGStatus("摄像头已打开 · 正在加载手势模型…（首次约 12MB，线路 "+line+"/"+MP_BASES.length+"）");
+    var load=window.Hands?Promise.resolve()
+      :loadScript(base+"hands.js",12000);
+    return load.then(function(){
+      if(gen!==gestureGen)throw new Error("cancelled");
+      var h=new window.Hands({locateFile:function(file){return base+file}});
+      h.setOptions({maxNumHands:1,modelComplexity:0,
+        minDetectionConfidence:0.4,minTrackingConfidence:0.4});
+      h.onResults(onHands);
+      /* generous timeout: 12MB on a slow mobile link legitimately
+         takes a while, and restarting on another mirror would
+         throw away everything already downloaded */
+      return withTimeout(h.initialize(),45000).then(function(){
+        handsObj=h;handsReady=true;
+      });
+    }).catch(function(err){
+      if(gen!==gestureGen||(err&&err.message==="cancelled"))throw err;
+      return attempt(i+1);
+    });
+  }
+  return attempt(0).then(function(){
+    clearInterval(tick);
+  },function(err){
+    clearInterval(tick);throw err;
+  });
+}
+function stopCameraStream(){
+  if(frameRaf)cancelAnimationFrame(frameRaf);
+  frameRaf=0;frameBusy=false;
+  if(camStream){camStream.getTracks().forEach(function(t){t.stop()});camStream=null}
+  var v=$("camVideo");
+  if(v.srcObject)v.srcObject=null;
+  v.style.display="none";$("camHint").style.display="flex";
+}
+/* Own frame loop instead of @mediapipe/camera_utils: one less CDN
+   script to fail, send errors are counted and reported instead of
+   silently stopping the loop, and frames are throttled to ~30fps
+   with no overlapping sends (which stalls weaker phones). */
+function frameLoop(gen){
+  if(gen!==gestureGen||!gestureOn)return;
+  frameRaf=requestAnimationFrame(function(){frameLoop(gen)});
+  var video=$("camVideo"),now=performance.now();
+  if(frameBusy||!handsObj||video.readyState<2||video.paused)return;
+  if(now-lastFrameAt<33)return;
+  lastFrameAt=now;frameBusy=true;
+  handsObj.send({image:video}).then(function(){
+    frameBusy=false;sendFailures=0;
+  }).catch(function(){
+    frameBusy=false;
+    if(gen!==gestureGen||!gestureOn)return;
+    if(++sendFailures>=8){
+      sendFailures=0;
+      setGStatus("手势识别中断：网络或模型异常，点「手势」关掉再重开试试");
+    }
   });
 }
 function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
@@ -2702,8 +2861,7 @@ function onHands(results){
 }
 $("gestureBtn").addEventListener("click",function(){
   var btn=this;
-  if(gestureOn){
-    gestureOn=false;btn.classList.remove("on");
+  function resetGestureState(){
     sm.candidate="";sm.candidateFrames=0;sm.committed="";sm.prevRaw="";
     sm.pinchHeld=false;sm.pinchLatch=false;sm.releaseFrames=0;
     sm.palmSmooth=null;sm.palmPrev=null;sm.palmVel=0;sm.rotateAnchor=null;
@@ -2711,48 +2869,74 @@ $("gestureBtn").addEventListener("click",function(){
     sm.fistCloseFrames=0;sm.poseLock="";handControlUntil=0;
     sm.scaleSmooth=null;zoomTarget=1;sm.santaArmed=true;
     cursor.visible=false;cursor.pinching=false;aimedIndex=-1;
-    if(cameraObj&&cameraObj.stop)cameraObj.stop();
-    var v=$("camVideo");
-    if(v.srcObject){v.srcObject.getTracks().forEach(function(t){t.stop()});v.srcObject=null}
-    v.style.display="none";$("camHint").style.display="flex";
+    sendFailures=0;
     var cvs=$("camCanvas");cvs.getContext("2d").clearRect(0,0,cvs.width,cvs.height);
-    setGStatus("手势已关闭");
+  }
+  if(gestureOn){ /* tap again: turn gesture control off */
+    gestureGen++;gestureOn=false;btn.classList.remove("on");
+    resetGestureState();stopCameraStream();
+    setGStatus("手势已关闭 · 点「手势」可重新开启");
     return;
   }
-  if(gestureLoading)return;
+  if(gestureLoading){ /* tap while loading: cancel, never a dead button */
+    gestureGen++;gestureLoading=false;btn.classList.remove("on");
+    resetGestureState();stopCameraStream();
+    setGStatus("已取消开启 · 点「手势」可重试");
+    toast("已取消，再点「手势」重试");
+    return;
+  }
+  /* Expand the help panel so the camera preview, skeleton and the
+     loading/failure status are actually visible. */
+  if(typeof setGesturePanel==="function")setGesturePanel(true);
+  if(!window.isSecureContext||
+     !navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    var why=cameraErrorText(null);
+    setGStatus(why);
+    toast(why,5200);
+    return;
+  }
   gestureLoading=true;
-  setGStatus("正在加载手势模型…");
+  var gen=++gestureGen;
+  btn.classList.add("on");
+  /* Camera FIRST, inside the tap: the permission prompt appears at
+     once and the preview proves the camera works, instead of the
+     old order (download model from a possibly-unreachable CDN,
+     then ask for the camera) which looked like a dead button. */
+  setGStatus("正在打开摄像头…请允许摄像头权限 📷");
   toast("正在开摄像头，允许一下就能手势控制 ✋");
-  var base="https://cdn.jsdelivr.net/npm/@mediapipe/";
-  Promise.resolve()
-    .then(function(){return window.Hands?null:loadScript(base+"hands@0.4.1675469240/hands.js")})
-    .then(function(){return window.Camera?null:loadScript(base+"camera_utils@0.3.1675466862/camera_utils.js")})
-    .then(function(){
-      handsObj=new window.Hands({locateFile:function(file){
-        return base+"hands@0.4.1675469240/"+file;
-      }});
-      handsObj.setOptions({maxNumHands:1,modelComplexity:0,minDetectionConfidence:0.4,minTrackingConfidence:0.4});
-      handsObj.onResults(onHands);
-      var video=$("camVideo");
-      cameraObj=new window.Camera(video,{
-        onFrame:function(){return handsObj.send({image:video})},
-        width:640,height:480
-      });
-      return cameraObj.start();
-    })
-    .then(function(){
-      gestureLoading=false;gestureOn=true;
-      btn.classList.add("on");
-      $("camVideo").style.display="block";
-      $("camHint").style.display="none";
-      setGStatus("把手伸到镜头中央 ✋ 光线亮一点");
-      toast("手势开好啦：🖐散开 ✊收回 ☝食指左右移旋转 · 靠近镜头放大 · ✌️召唤圣诞老人 · 捏住拿照片",4200);
-    })
-    .catch(function(err){
-      gestureLoading=false;
-      setGStatus("摄像头没打开，用触摸玩也一样");
-      toast("摄像头或模型加载失败，先用手指拖动、点照片玩吧",3600);
-    });
+  getCameraStream().then(function(stream){
+    if(gen!==gestureGen){ /* cancelled while the prompt was up */
+      stream.getTracks().forEach(function(t){t.stop()});
+      throw new Error("cancelled");
+    }
+    camStream=stream;
+    var video=$("camVideo");
+    video.muted=true;video.playsInline=true;
+    video.srcObject=stream;
+    video.style.display="block";
+    $("camHint").style.display="none";
+    var playPromise=video.play();
+    if(playPromise&&playPromise.catch)playPromise.catch(function(){});
+    setGStatus("摄像头已打开 ✓ 正在加载手势模型…");
+    return loadHandsModel(gen);
+  }).then(function(){
+    if(gen!==gestureGen)throw new Error("cancelled");
+    gestureLoading=false;gestureOn=true;
+    lastFrameAt=0;frameLoop(gen);
+    setGStatus("把手伸到镜头中央 ✋ 光线亮一点");
+    toast("手势开好啦：🖐散开 ✊收回 ☝食指左右移旋转 · 靠近镜头放大 · ✌️召唤圣诞老人 · 捏住拿照片",4200);
+  }).catch(function(err){
+    if(gen!==gestureGen||(err&&err.message==="cancelled"))return;
+    gestureLoading=false;gestureOn=false;btn.classList.remove("on");
+    resetGestureState();stopCameraStream();
+    var msg;
+    if(err&&err.message==="model-load-failed")
+      msg="摄像头能打开，但手势模型下载失败（约 12MB，几条线路都没下完）：换个网络或连 Wi-Fi，再点「手势」重试；先用手指拖动、点照片也能玩";
+    else
+      msg=cameraErrorText(err);
+    setGStatus(msg);
+    toast(msg,5600);
+  });
 });
 
 syncScatterBtn();
