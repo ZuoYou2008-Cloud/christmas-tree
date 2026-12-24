@@ -93,6 +93,37 @@ header .brand b{color:#ffd98a;font-weight:600}
   box-shadow:0 0 10px rgba(255,200,90,.9),0 2px 5px rgba(0,0,0,.4);
 }
 .card.held{outline:2px solid rgba(255,217,138,.95);outline-offset:2px}
+.card.aimed{
+  outline:2.5px solid #ffd98a;outline-offset:3px;
+  box-shadow:0 18px 44px rgba(0,0,25,.65),0 0 0 1px rgba(255,240,200,.9),0 0 38px rgba(255,205,110,.85);
+}
+.card.aimed .pin{box-shadow:0 0 18px rgba(255,210,110,1),0 2px 5px rgba(0,0,0,.4)}
+
+/* ---------- pinch cursor ---------- */
+#pinchCursor{
+  position:fixed;left:0;top:0;z-index:55;width:46px;height:46px;
+  margin:-23px 0 0 -23px;border-radius:50%;pointer-events:none;
+  border:2.5px solid rgba(255,224,160,.95);
+  box-shadow:0 0 18px rgba(255,205,110,.75),inset 0 0 14px rgba(255,205,110,.35);
+  opacity:0;will-change:transform,opacity;
+}
+#pinchCursor::after{
+  content:"";position:absolute;left:50%;top:50%;width:7px;height:7px;
+  margin:-3.5px 0 0 -3.5px;border-radius:50%;background:#fff3d6;
+  box-shadow:0 0 10px rgba(255,220,150,1);
+}
+#pinchCursor.pinching{
+  border-color:#ffffff;
+  background:radial-gradient(circle,rgba(255,217,138,.45),rgba(255,217,138,.08) 70%);
+  box-shadow:0 0 28px rgba(255,205,110,.95),inset 0 0 18px rgba(255,205,110,.6);
+}
+#viewerCount{
+  position:absolute;left:50%;transform:translateX(-50%);z-index:3;
+  top:calc(18px + env(safe-area-inset-top,0px));
+  padding:6px 16px;border-radius:99px;font-size:13px;font-weight:700;letter-spacing:.14em;
+  color:#ffe9bb;background:rgba(10,16,48,.65);border:1px solid rgba(255,217,138,.45);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);pointer-events:none;
+}
 
 /* ---------- gesture panel ---------- */
 #gesturePanel{
@@ -277,7 +308,7 @@ header .brand b{color:#ffd98a;font-weight:600}
 
 <div class="title">
   <div class="script">Merry<span>Christmas</span></div>
-  <p>把今年的照片和祝福，挂在光里。<br><span class="dim">握拳聚树 · 张手散星河 · 捏住拿照片</span></p>
+  <p>把今年的照片和祝福，挂在光里。<br><span class="dim">移动手对准照片，捏住拿起 · 握拳聚树 · 张手散星河</span></p>
 </div>
 
 <aside id="gesturePanel" aria-label="手势控制">
@@ -288,10 +319,11 @@ header .brand b{color:#ffd98a;font-weight:600}
   </div>
   <div id="gStatus">手势未开启</div>
   <ul>
-    <li><b>握拳</b><span>聚成一棵树</span></li>
-    <li><b>张开</b><span>散成星河</span></li>
-    <li><b>捏住</b><span>拿起照片，松开放回</span></li>
-    <li><b>左右移动</b><span>转动</span></li>
+    <li><b>移动手</b><span>光圈对准照片</span></li>
+    <li><b>捏住</b><span>拿起高亮那张</span></li>
+    <li><b>拿着左右移</b><span>换一张，松开放回</span></li>
+    <li><b>握拳 / 张开</b><span>聚树 / 散星河</span></li>
+    <li><b>张手左右移</b><span>转动</span></li>
   </ul>
 </aside>
 
@@ -331,6 +363,7 @@ header .brand b{color:#ffd98a;font-weight:600}
 
 <div id="viewer" role="dialog" aria-label="照片大图">
   <div class="backdrop" id="viewerBackdrop"></div>
+  <div id="viewerCount"></div>
   <button class="nav-arrow" id="prevBtn" type="button" aria-label="上一张">‹</button>
   <div class="big-card" id="bigCard">
     <div class="media" id="bigMedia"></div>
@@ -347,6 +380,7 @@ header .brand b{color:#ffd98a;font-weight:600}
   </div>
 </div>
 
+<div id="pinchCursor" aria-hidden="true"></div>
 <div id="toast"></div>
 <div id="dropVeil">松手，把照片和实况挂到树上 🎄</div>
 
@@ -366,6 +400,12 @@ var time=0,lastTs=0;
 var viewerIndex=-1,viewerOpen=false,closing=false;
 var snowOn=true,denseOn=true,quality=1,frameEma=16,qualityTimer=0;
 var meteor=null,nextMeteorAt=2.5;
+/* pinch-select: cursor follows the thumb/index midpoint; the aimed
+   card is highlighted before pinching, so the grab is never a guess */
+var cursor={x:0,y:0,tx:0,ty:0,visible:false,pinchRatio:1,pinching:false};
+var aimedIndex=-1;
+var followX=0,followY=0,followStartAt=0;
+var switchAnchorX=null,switchCooldownUntil=0;
 
 /* ---------------- header ---------------- */
 (function(){
@@ -619,9 +659,17 @@ function fillBig(card){
   $("bigCap").value=card.cap;
   $("bigDate").textContent=card.date;
 }
+function syncViewerCount(){
+  $("viewerCount").textContent=cards.length?(viewerIndex+1)+" / "+cards.length:"";
+}
 function openViewer(index,fromEl){
   if(index<0||index>=cards.length||closing)return;
   viewerIndex=index;viewerOpen=true;
+  aimedIndex=-1;followX=0;followY=0;
+  followStartAt=performance.now()+640;
+  switchAnchorX=cursor.visible?cursor.x:null;
+  if(typeof sm!=="undefined")sm.viewerGraceUntil=performance.now()+800;
+  syncViewerCount();
   var card=cards[index];
   fillBig(card);
   viewer.classList.add("open");
@@ -672,6 +720,8 @@ function stepViewer(dir){
   viewerIndex=(viewerIndex+dir+cards.length)%cards.length;
   var card=cards[viewerIndex];
   fillBig(card);
+  syncViewerCount();
+  followStartAt=performance.now()+460;
   cards.forEach(function(c){c.el.classList.toggle("held",c===card)});
   bigCard.style.transition="none";
   bigCard.style.transform="translateX("+(dir*46)+"px) scale(.94) rotate("+(dir*3)+"deg)";
@@ -1132,6 +1182,35 @@ function frame(ts){
   });
   ctx.globalAlpha=1;
 
+  /* pinch cursor + aim highlight (uses last frame's card positions) */
+  var cursorEl=$("pinchCursor");
+  if(cursor.visible){
+    var ck=1-Math.exp(-dt*16);
+    cursor.x+=(cursor.tx-cursor.x)*ck;
+    cursor.y+=(cursor.ty-cursor.y)*ck;
+    var cScale=Math.max(0.62,Math.min(1.3,0.55+cursor.pinchRatio*0.85));
+    cursorEl.style.transform="translate("+cursor.x+"px,"+cursor.y+"px) scale("+cScale+")";
+    cursorEl.style.opacity="1";
+    cursorEl.classList.toggle("pinching",cursor.pinching);
+  }else cursorEl.style.opacity="0";
+  if(cursor.visible&&!viewerOpen&&cards.length&&cards[0].screenX!=null){
+    var bestAim=-1,bestScore=1e12;
+    cards.forEach(function(card,i){
+      var d=Math.hypot(card.screenX-cursor.x,card.screenY-cursor.y);
+      /* front cards win ties: depth (smaller = closer) penalises the back */
+      var score=d-(card.screenW||80)*0.55+(card.depth||0)*85-(i===aimedIndex?34:0);
+      if(score<bestScore){bestScore=score;bestAim=i}
+    });
+    aimedIndex=bestAim;
+  }else if(viewerOpen)aimedIndex=-1;
+  cards.forEach(function(card,i){
+    var target=(i===aimedIndex&&cursor.visible&&!viewerOpen)?1:0;
+    card.aimAmt=(card.aimAmt||0)+(target-(card.aimAmt||0))*Math.min(1,dt*11);
+    if(Math.abs(target-card.aimAmt)<0.01)card.aimAmt=target;
+    var aimClass=card.aimAmt>0.4;
+    if(card._aimClass!==aimClass){card._aimClass=aimClass;card.el.classList.toggle("aimed",aimClass)}
+  });
+
   /* cards */
   var baseW=W<760?52:80;
   cards.forEach(function(card){
@@ -1154,32 +1233,56 @@ function frame(ts){
     pr.y=Math.max(Math.max(84,halfH+40),Math.min(H-(W<760?196:128),pr.y));
     card.screenX=pr.x;card.screenY=pr.y;
     card.screenW=baseW*depthScale;card.screenA=alpha;card.depth=pr.z;
-    card.el.style.transform="translate("+pr.x+"px,"+pr.y+"px) translate(-50%,-50%) scale("+depthScale+") rotate("+(card.tilt+Math.sin(time*0.7+card.bob)*1.6)+"deg)";
+    var aim=card.aimAmt||0;
+    if(aim>0)alpha=Math.max(alpha,0.35+0.65*aim);
+    card.el.style.transform="translate("+pr.x+"px,"+(pr.y-13*aim)+"px) translate(-50%,-50%) scale("+(depthScale*(1+0.32*aim))+") rotate("+((card.tilt+Math.sin(time*0.7+card.bob)*1.6)*(1-aim*0.75))+"deg)";
     card.el.style.opacity=alpha.toFixed(3);
-    card.el.style.zIndex=String(100+Math.round((1.6-pr.z)*40));
+    card.el.style.zIndex=String(aim>0.4?420:100+Math.round((1.6-pr.z)*40));
     card.el.style.pointerEvents=(lt>0.35||facing>-0.45)?"auto":"none";
   });
+
+  /* held photo gently follows the hand while pinched */
+  if(viewerOpen&&!closing&&typeof sm!=="undefined"&&sm.pinchHeld&&
+     performance.now()>followStartAt){
+    var ftx=0,fty=0;
+    if(cursor.visible){
+      ftx=Math.max(-46,Math.min(46,(cursor.x-W/2)*0.16));
+      fty=Math.max(-30,Math.min(30,(cursor.y-H/2)*0.13));
+    }
+    var fk=Math.min(1,dt*7);
+    followX+=(ftx-followX)*fk;followY+=(fty-followY)*fk;
+    bigCard.style.transition="none";
+    bigCard.style.transform="translate("+followX+"px,"+followY+"px) scale(1) rotate(-1.2deg)";
+  }
 }
 requestAnimationFrame(frame);
 
 /* ---------------- gesture: MediaPipe Hands via jsDelivr ---------------- */
 var gestureOn=false,gestureLoading=false,handsObj=null,cameraObj=null;
-/* Gesture state machine (video logic, no conflicts):
+/* Gesture state machine (no conflicts):
+   A gold cursor ring follows the thumb/index midpoint; the photo it
+   aims at (nearest, front cards weighted first, hysteresis against
+   flicker) is highlighted before any pinch, in tree and galaxy alike.
+   pinch = grab the highlighted photo; while held it follows the hand
+   and sideways travel flips to the neighbouring photo; releasing the
+   pinch, opening the palm or holding a fist puts it back (pose lock
+   stops that same pose from instantly scattering/gathering).
    fist = gather tree | open palm still = scatter galaxy
    open palm moving left/right = rotate (never scatters while moving)
-   pinch = grab nearest photo, release pinch = put it back
-   index finger only = nothing. 2-frame confirm, angle+distance finger
-   checks on EMA-smoothed landmarks, pinch latch 0.42/0.60, short
-   cooldowns; hand leaving the frame keeps the current state. */
+   index finger only = aiming pose. 2-frame confirm, angle+distance
+   finger checks on EMA-smoothed landmarks, pinch latch 0.42/0.60,
+   short cooldowns; hand leaving the frame keeps the current state. */
 var sm={
   candidate:"",candidateFrames:0,committed:"",prevRaw:"",
   palmSmooth:null,palmPrev:null,palmVel:0,rotateAnchor:null,
   openStillSince:0,lastMoveAt:0,cooldownUntil:0,
   pinchHeld:false,pinchLatch:false,releaseFrames:0,pinchGraceUntil:0,
-  smoothLm:null,lastSeenAt:0,lostSince:0
+  smoothLm:null,lastSeenAt:0,lostSince:0,
+  fistCloseFrames:0,viewerGraceUntil:0,poseLock:""
 };
 var HAND_CONNECTIONS=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
 function setGStatus(txt){$("gStatus").textContent=txt}
+function aimCap(){return aimedIndex>=0&&cards[aimedIndex]?cards[aimedIndex].cap:""}
 function loadScript(src){
   return new Promise(function(resolve,reject){
     var s=document.createElement("script");s.src=src;
@@ -1266,7 +1369,8 @@ function onHands(results){
     if(!sm.lostSince)sm.lostSince=now;
     if(now-sm.lostSince>1200){sm.candidate="";sm.candidateFrames=0;sm.pinchLatch=false}
     sm.palmSmooth=null;sm.palmPrev=null;sm.palmVel=0;sm.rotateAnchor=null;
-    sm.openStillSince=0;sm.releaseFrames=0;sm.prevRaw="";
+    sm.openStillSince=0;sm.releaseFrames=0;sm.prevRaw="";sm.fistCloseFrames=0;
+    cursor.visible=false;cursor.pinching=false;aimedIndex=-1;
     setGStatus(sm.pinchHeld&&viewerOpen
       ?"没看到手 · 照片先拿着，手放回镜头中央"
       :"没看到手 · 放镜头中央，光线亮一点");
@@ -1295,8 +1399,18 @@ function onHands(results){
   });
 
   var g=classify(lm);
+  /* cursor = thumb/index midpoint, mirrored, slightly expanded so
+     edge photos are reachable without the hand leaving the frame */
+  var px=1-(lm[4].x+lm[8].x)/2,py=(lm[4].y+lm[8].y)/2;
+  cursor.tx=Math.max(24,Math.min(W-24,((px-0.5)*1.18+0.5)*W));
+  cursor.ty=Math.max(70,Math.min(H-110,((py-0.5)*1.12+0.5)*H));
+  if(!cursor.visible){cursor.x=cursor.tx;cursor.y=cursor.ty}
+  cursor.visible=true;
+  cursor.pinchRatio=g.pinch;
   if(g.pinch>0.60)sm.pinchLatch=false;
   var raw=rawGesture(g);
+  cursor.pinching=(raw==="pinch"||g.pinch<0.45);
+  if(sm.poseLock&&raw!==sm.poseLock)sm.poseLock="";
   if(raw==="pinch"&&g.pinch<0.42)sm.pinchLatch=true;
   if(raw===sm.candidate)sm.candidateFrames++;
   else{sm.candidate=raw;sm.candidateFrames=1}
@@ -1315,10 +1429,27 @@ function onHands(results){
   }
   sm.prevRaw=raw;
 
-  /* --- photo open: pinch holds it, releasing past 0.60 puts it back --- */
+  /* --- photo open: pinch holds it; release, open palm or a held
+         fist puts it back; while pinched, moving the hand left or
+         right past a threshold flips to the neighbouring photo --- */
   if(viewerOpen){
+    var heldCap=cards[viewerIndex]?cards[viewerIndex].cap:"";
+    if(raw==="fist"&&confirmed&&now>sm.viewerGraceUntil){
+      sm.fistCloseFrames++;
+      if(sm.fistCloseFrames>=4){
+        closeViewer();
+        sm.pinchHeld=false;sm.releaseFrames=0;sm.pinchLatch=false;
+        sm.fistCloseFrames=0;sm.poseLock="fist";
+        sm.cooldownUntil=now+500;
+        setGStatus("已识别：握拳 ✊ 照片放回树上 🎄");
+      }else setGStatus("识别中：握拳放回…");
+      sm.openStillSince=0;
+      return;
+    }
+    sm.fistCloseFrames=0;
     if(!sm.pinchHeld&&raw==="pinch"&&confirmed){
       sm.pinchHeld=true;sm.pinchGraceUntil=now+200;sm.releaseFrames=0;
+      switchAnchorX=cursor.x;
     }
     if(sm.pinchHeld){
       if(g.pinch>0.60&&now>sm.pinchGraceUntil)sm.releaseFrames++;
@@ -1326,12 +1457,32 @@ function onHands(results){
       if(sm.releaseFrames>=2){
         closeViewer();
         sm.pinchHeld=false;sm.releaseFrames=0;sm.pinchLatch=false;
-        sm.cooldownUntil=now+350;
+        if(raw==="open")sm.poseLock="open";
+        sm.cooldownUntil=now+500;
         setGStatus("已识别：松开 · 照片放回树上 🎄");
       }else if(g.pinch>0.60)setGStatus("识别中：松开…");
-      else setGStatus("已识别：捏住 🤏 松开放回");
+      else{
+        /* flip to neighbour: firm pinch + clear sideways travel,
+           anchor resets after each flip so one sweep = one photo */
+        if(switchAnchorX===null)switchAnchorX=cursor.x;
+        var travel=cursor.x-switchAnchorX;
+        if(Math.abs(travel)>W*0.15&&g.pinch<0.52&&now>switchCooldownUntil){
+          stepViewer(travel>0?1:-1);
+          switchAnchorX=cursor.x;
+          switchCooldownUntil=now+520;
+          heldCap=cards[viewerIndex]?cards[viewerIndex].cap:"";
+          setGStatus("换到「"+heldCap+"」· 松开放回 🤏");
+        }else{
+          setGStatus("捏住「"+heldCap+"」🤏 左右移换一张，松开放回");
+        }
+      }
+    }else if(raw==="open"&&confirmed&&now>sm.viewerGraceUntil){
+      closeViewer();
+      sm.pinchLatch=false;sm.poseLock="open";
+      sm.cooldownUntil=now+500;
+      setGStatus("已识别：张开 🖐 照片放回树上 🎄");
     }else if(raw==="pinch")setGStatus(seen+"捏住 🤏");
-    else setGStatus("捏住照片，松开放回 🤏");
+    else setGStatus("捏住照片拿着，松开 / 张手 / 握拳放回 🤏");
     sm.openStillSince=0;
     return;
   }
@@ -1341,31 +1492,35 @@ function onHands(results){
   }
   sm.releaseFrames=0;
 
-  /* --- pinch: grab nearest photo --- */
+  /* --- pinch: grab exactly the highlighted (aimed) photo --- */
   if(raw==="pinch"){
     sm.openStillSince=0;
     if(confirmed&&now>sm.cooldownUntil){
-      var hx=g.cx*W,hy=g.cy*H,best=-1,bestD=1e12;
-      cards.forEach(function(card,i){
-        var d=Math.hypot(card.screenX-hx,card.screenY-hy)-(card.screenW||80)*0.6;
-        if(d<bestD){bestD=d;best=i}
-      });
+      var best=aimedIndex;
+      if(best<0||!cards[best]){ /* fallback: nearest to the cursor */
+        var bestD=1e12;best=-1;
+        cards.forEach(function(card,i){
+          var d=Math.hypot(card.screenX-cursor.x,card.screenY-cursor.y)-(card.screenW||80)*0.55+(card.depth||0)*85;
+          if(d<bestD){bestD=d;best=i}
+        });
+      }
       if(best>=0){
         openViewer(best,cards[best].el);
-        sm.pinchHeld=true;sm.pinchGraceUntil=now+280;
-        sm.cooldownUntil=now+350;
-        setGStatus("已识别：捏住 🤏 拿起照片，松开放回");
+        sm.pinchHeld=true;sm.pinchGraceUntil=now+300;
+        sm.cooldownUntil=now+400;
+        switchAnchorX=cursor.x;
+        setGStatus("已拿起「"+cards[best].cap+"」🤏 左右移换一张，松开放回");
         return;
       }
     }
-    setGStatus(seen+"捏住 🤏 拿起最近的照片");
+    setGStatus(seen+"捏住 🤏 拿起「"+aimCap()+"」");
     return;
   }
 
   /* --- fist: gather into a tree (3 of 4 curled) --- */
   if(raw==="fist"){
     sm.openStillSince=0;sm.rotateAnchor=sm.palmSmooth;
-    if(confirmed&&scatterTarget!==0&&now>sm.cooldownUntil){
+    if(confirmed&&scatterTarget!==0&&now>sm.cooldownUntil&&sm.poseLock!=="fist"){
       scatterTarget=0;syncScatterBtn();sm.cooldownUntil=now+400;
     }
     setGStatus(seen+"握拳 ✊ 聚成一棵树"+
@@ -1392,7 +1547,7 @@ function onHands(results){
       return;
     }
     if(!sm.openStillSince)sm.openStillSince=now;
-    if(confirmed&&now-sm.openStillSince>=500&&scatterTarget!==1&&now>sm.cooldownUntil){
+    if(confirmed&&now-sm.openStillSince>=500&&scatterTarget!==1&&now>sm.cooldownUntil&&sm.poseLock!=="open"){
       scatterTarget=1;syncScatterBtn();sm.cooldownUntil=now+400;
       setGStatus("已识别：张开 🖐 散成星河 ✨");
     }else if(scatterTarget===1){
@@ -1404,20 +1559,22 @@ function onHands(results){
   }
   sm.openStillSince=0;sm.rotateAnchor=sm.palmSmooth;
 
-  /* --- index finger only: deliberately triggers nothing --- */
+  /* --- index finger only: the aiming pose, triggers nothing --- */
   if(raw==="index"){
-    setGStatus(seen+"只伸食指 ☝ 张开手掌试试");
+    setGStatus(aimCap()
+      ?"☝ 对准「"+aimCap()+"」· 拇指靠过来捏住拿起"
+      :seen+"只伸食指 ☝ 移动手对准照片");
     return;
   }
-  /* neutral: say what to fix */
-  if(g.scale<0.075)setGStatus("未识别：手太远，靠近镜头一点");
-  else if(g.cx<0.08||g.cx>0.92||g.cy<0.06||g.cy>0.94)
-    setGStatus("未识别：手放镜头中央");
-  else if(g.pinch<0.65&&g.othersExt>=1)
-    setGStatus("未识别：拇指食指再捏紧一点 🤏");
+  /* neutral: the cursor is aiming, so say what a pinch would grab */
+  if(g.scale<0.075)setGStatus("手太远，靠近镜头一点 · 对准「"+aimCap()+"」");
+  else if(g.pinch<0.72&&g.othersExt>=1)
+    setGStatus("对准「"+aimCap()+"」· 再捏紧一点拿起 🤏");
+  else if(aimCap())
+    setGStatus("对准「"+aimCap()+"」· 捏住拿起这张 🤏");
   else if(g.count>=2)setGStatus("未识别：再张开一点 🖐");
   else if(g.curled>=2)setGStatus("未识别：再握紧一点 ✊");
-  else setGStatus("未识别：握拳 / 张开 / 捏住，光线亮一点");
+  else setGStatus("移动手对准照片，捏住拿起 🤏");
 }
 $("gestureBtn").addEventListener("click",function(){
   var btn=this;
@@ -1427,6 +1584,8 @@ $("gestureBtn").addEventListener("click",function(){
     sm.pinchHeld=false;sm.pinchLatch=false;sm.releaseFrames=0;
     sm.palmSmooth=null;sm.palmPrev=null;sm.palmVel=0;sm.rotateAnchor=null;
     sm.openStillSince=0;sm.smoothLm=null;sm.lastSeenAt=0;sm.lostSince=0;
+    sm.fistCloseFrames=0;sm.poseLock="";
+    cursor.visible=false;cursor.pinching=false;aimedIndex=-1;
     if(cameraObj&&cameraObj.stop)cameraObj.stop();
     var v=$("camVideo");
     if(v.srcObject){v.srcObject.getTracks().forEach(function(t){t.stop()});v.srcObject=null}
@@ -1462,7 +1621,7 @@ $("gestureBtn").addEventListener("click",function(){
       $("camVideo").style.display="block";
       $("camHint").style.display="none";
       setGStatus("把手伸到镜头中央 ✋ 光线亮一点");
-      toast("手势开好啦：握拳聚树 · 张开散星河 · 左右移动转动 · 捏住拿照片",3400);
+      toast("手势开好啦：移动手对准照片，捏住拿起 · 握拳聚树 · 张开散星河",3600);
     })
     .catch(function(err){
       gestureLoading=false;
