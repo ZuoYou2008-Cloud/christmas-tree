@@ -231,6 +231,8 @@ header .brand b{color:#ffd98a;font-weight:600}
   background:rgba(140,160,230,.16);border:1px solid rgba(190,205,255,.35);
 }
 #settingsPanel .toggle.on{background:linear-gradient(180deg,#ffe9bb,#ffd98a);color:#4a3205;border-color:transparent}
+#settingsPanel .toggle.danger{color:#ffb4b4;background:rgba(255,92,112,.14);border-color:rgba(255,150,150,.45)}
+#settingsPanel .toggle.danger.armed{background:linear-gradient(180deg,#ff8a9a,#e0345a);color:#fff;border-color:transparent}
 
 /* ---------- viewer ---------- */
 #viewer{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center}
@@ -379,7 +381,7 @@ header .brand b{color:#ffd98a;font-weight:600}
 
 <div class="title">
   <div class="script">Merry<span>Christmas</span></div>
-  <p>把今年的照片和祝福，挂在光里。<br><span class="dim">上传：照片 · 实况照片（图片+视频一起选，自动配对）· 动态照片 · 视频，捏住或点开自动播放实况</span><br><span class="dim gesture-dim">张手散开 / 握拳收回 · 食指左右移旋转 · 手靠近镜头画面放大 · 比耶✌️召唤圣诞老人飞过树顶</span></p>
+  <p>把今年的照片和祝福，挂在光里。<br><span class="dim">上传：照片 · 实况照片（图片+视频一起选，自动配对）· 动态照片 · 视频，捏住或点开自动播放实况；上传后自动保存，下次打开还在</span><br><span class="dim gesture-dim">张手散开 / 握拳收回 · 食指左右移旋转 · 手靠近镜头画面放大 · 比耶✌️召唤圣诞老人飞过树顶</span></p>
 </div>
 
 <aside id="gesturePanel" aria-label="手势控制">
@@ -440,6 +442,7 @@ header .brand b{color:#ffd98a;font-weight:600}
   <div class="row"><div>自动旋转<small>圣诞树自己慢慢转</small></div><button class="toggle on" id="setRotate" type="button">开</button></div>
   <div class="row"><div>下雪<small>飘雪和星光</small></div><button class="toggle on" id="setSnow" type="button">开</button></div>
   <div class="row"><div>粒子密度<small>星河更密更亮（耗电）</small></div><button class="toggle on" id="setDense" type="button">高</button></div>
+  <div class="row"><div>已保存照片<small id="savedCount">上传后自动保存到这台设备的浏览器里，换设备不互通，下次打开自动挂回</small></div><button class="toggle danger" id="clearSavedBtn" type="button">清空</button></div>
 </div>
 <input id="fileInput" type="file" accept="image/*,video/*,.heic,.heif,.mov,.mp4,.m4v,.jpg,.jpeg" multiple hidden>
 
@@ -710,6 +713,179 @@ SAMPLES.forEach(function(s){
   addCard({kind:"sample",emoji:s.emoji,g:s.g,cap:s.cap,date:s.date,live:!!s.live});
 });
 
+/* ---------------- auto-save: uploaded photos in IndexedDB ----------------
+   Every uploaded photo / live photo / video is stored as its Blob(s)
+   plus caption and order in this device's browser, and restored onto
+   the tree on the next visit — no re-upload. It lives only on this
+   device (another phone/browser will not see it); removing a photo
+   deletes its record, and 设置 → 清空 wipes them all. */
+var dbPromise=null,restoreDone=null,nextOrder=1,saveWarned=false;
+function idbOpen(){
+  if(dbPromise)return dbPromise;
+  dbPromise=new Promise(function(resolve,reject){
+    if(!window.indexedDB){reject(new Error("no-indexeddb"));return}
+    var req=window.indexedDB.open("photo-christmas-tree",1);
+    req.onupgradeneeded=function(){
+      if(!req.result.objectStoreNames.contains("photos"))
+        req.result.createObjectStore("photos",{keyPath:"id"});
+    };
+    req.onsuccess=function(){resolve(req.result)};
+    req.onerror=function(){reject(req.error||new Error("idb-open"))};
+    req.onblocked=function(){reject(new Error("idb-blocked"))};
+  });
+  dbPromise.catch(function(){dbPromise=null});
+  return dbPromise;
+}
+function idbTx(mode,run){
+  return idbOpen().then(function(db){
+    return new Promise(function(resolve,reject){
+      var tx,req;
+      try{
+        tx=db.transaction("photos",mode);
+        req=run(tx.objectStore("photos"));
+      }catch(e){reject(e);return}
+      tx.oncomplete=function(){resolve(req?req.result:undefined)};
+      tx.onerror=function(){reject(tx.error||new Error("idb-tx"))};
+      tx.onabort=function(){reject(tx.error||new Error("idb-abort"))};
+    });
+  });
+}
+function newStoredId(){
+  if(window.crypto&&crypto.randomUUID)return crypto.randomUUID();
+  return "p"+Date.now()+"-"+Math.floor(Math.random()*1e9);
+}
+function updateSavedCount(){
+  var el=$("savedCount");if(!el)return;
+  var n=cards.filter(function(c){return c.uploaded}).length;
+  el.textContent=n
+    ?"已保存 "+n+" 张 · 存在这台设备的浏览器里，换设备不互通"
+    :"上传后自动保存到这台设备的浏览器里，换设备不互通，下次打开自动挂回";
+}
+/* store (or re-store, after a caption edit) one uploaded card;
+   resolves true/false instead of rejecting so callers can summarise */
+function persistCard(card){
+  if(!card||!card.uploaded)return Promise.resolve(true);
+  if(!card.storedId){card.storedId=newStoredId();card.order=nextOrder++}
+  var rec={
+    id:card.storedId,order:card.order,kind:card.kind,
+    cap:card.cap,date:card.date,live:!!card.live,motion:!!card.motion,
+    imageBlob:card.imageBlob||null,
+    videoBlob:card.videoBlob||null,
+    coverBlob:card.coverBlob||null,
+    savedAt:Date.now()
+  };
+  return idbTx("readwrite",function(store){return store.put(rec)})
+    .then(function(){card.saved=true;updateSavedCount();return true})
+    .catch(function(err){
+      card.saved=false;
+      card.saveError=err&&err.name?err.name:"";
+      return false;
+    });
+}
+function saveFailNote(card){
+  return card&&card.saveError==="QuotaExceededError"
+    ?"浏览器存储空间不够了"
+    :"浏览器没让保存（可能是无痕模式或存储被限制）";
+}
+function deleteStored(card){
+  if(!card||!card.storedId)return;
+  var id=card.storedId;card.storedId=null;
+  idbTx("readwrite",function(store){return store.delete(id)})
+    .catch(function(){toast("照片取下了，但已保存的副本没删掉，下次打开可能还会出现")});
+}
+function revokeCardUrls(card){
+  var seen={};
+  [card.src,card.videoSrc,card.coverSrc].forEach(function(u){
+    if(u&&u.indexOf("blob:")===0&&!seen[u]){seen[u]=true;URL.revokeObjectURL(u)}
+  });
+}
+function scheduleCaptionSave(card){
+  if(!card||!card.uploaded)return;
+  clearTimeout(card._capTimer);
+  card._capTimer=setTimeout(function(){
+    persistCard(card).then(function(ok){
+      if(!ok&&!saveWarned){
+        saveWarned=true;
+        toast("文字没保存成功："+saveFailNote(card));
+      }
+    });
+  },600);
+}
+function restoreSaved(){
+  return idbTx("readonly",function(store){return store.getAll()})
+    .then(function(records){
+      records=(records||[]).filter(function(r){
+        return r&&(r.imageBlob||r.videoBlob);
+      }).sort(function(a,b){return (a.order||0)-(b.order||0)});
+      var restored=0;
+      records.forEach(function(rec){
+        nextOrder=Math.max(nextOrder,(rec.order||0)+1);
+        try{
+          var card={
+            kind:rec.kind,cap:rec.cap||"照片",date:rec.date||fmtDate(rec.savedAt),
+            live:!!rec.live,motion:!!rec.motion,uploaded:true,saved:true,
+            storedId:rec.id,order:rec.order,
+            imageBlob:rec.imageBlob||null,
+            videoBlob:rec.videoBlob||null,
+            coverBlob:rec.coverBlob||null
+          };
+          if(card.kind==="video"&&card.videoBlob){
+            card.src=card.videoSrc=URL.createObjectURL(card.videoBlob);
+            card.coverSrc=card.coverBlob?URL.createObjectURL(card.coverBlob):null;
+          }else{
+            card.kind="image";card.live=false;
+            card.src=URL.createObjectURL(card.imageBlob||card.coverBlob);
+          }
+          addCard(card);restored++;
+        }catch(e){}
+      });
+      updateSavedCount();
+      if(restored)
+        toast("已恢复保存的 "+restored+" 张照片 🎄 下次打开也在",3400);
+    })
+    .catch(function(){
+      updateSavedCount();
+      toast("读取已保存照片失败，浏览器可能限制了存储（无痕模式下不会保存）",3600);
+    });
+}
+try{
+  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+}catch(e){}
+restoreDone=restoreSaved();
+
+/* 设置 → 清空已保存照片: two taps to confirm, in-page */
+var clearArmed=false,clearArmTimer=0;
+$("clearSavedBtn").addEventListener("click",function(){
+  var btn=this;
+  var mine=cards.filter(function(c){return c.uploaded});
+  if(!mine.length){toast("还没有已保存的照片，先上传一张吧");return}
+  if(!clearArmed){
+    clearArmed=true;
+    btn.textContent="确定清空?";
+    btn.classList.add("armed");
+    toast("再点一次「确定清空」，你上传的 "+mine.length+" 张照片会全部取下并删除保存");
+    clearTimeout(clearArmTimer);
+    clearArmTimer=setTimeout(function(){
+      clearArmed=false;btn.textContent="清空";btn.classList.remove("armed");
+    },4000);
+    return;
+  }
+  clearArmed=false;clearTimeout(clearArmTimer);
+  btn.textContent="清空";btn.classList.remove("armed");
+  idbTx("readwrite",function(store){return store.clear()})
+    .then(function(){
+      mine.forEach(function(card){
+        var i=cards.indexOf(card);
+        if(i>=0)cards.splice(i,1);
+        if(card.el&&card.el.parentNode)card.el.parentNode.removeChild(card.el);
+        revokeCardUrls(card);
+      });
+      layoutAnchors();updateSavedCount();
+      toast("已清空保存的照片，树上只剩示例照片 🎄");
+    })
+    .catch(function(){toast("清空失败："+saveFailNote(null)+"，照片还在树上")});
+});
+
 /* ---------------- upload ---------------- */
 var fileInput=$("fileInput");
 $("uploadBtn").addEventListener("click",function(){fileInput.click()});
@@ -810,19 +986,19 @@ function findMotionVideo(buf){
   }
   return null;
 }
-async function motionVideoUrl(f){
+async function motionVideoBlob(f){
   var ext=(f.name.split(".").pop()||"").toLowerCase();
   if(f.type!=="image/jpeg"&&ext!=="jpg"&&ext!=="jpeg")return null;
   try{
     var buf=await f.arrayBuffer();
     var found=findMotionVideo(buf);
     if(!found)return null;
-    return URL.createObjectURL(
-      new Blob([buf.slice(found.start,found.end)],{type:"video/mp4"}));
+    return new Blob([buf.slice(found.start,found.end)],{type:"video/mp4"});
   }catch(e){return null}
 }
 async function handleFiles(files){
   if(!files||!files.length)return;
+  if(restoreDone)await restoreDone;   /* keep saved order after restored photos */
   var entries=[];
   Array.prototype.forEach.call(files,function(f){
     var kind=fileKind(f);
@@ -857,7 +1033,8 @@ async function handleFiles(files){
       im.used=vids[i].used=true;im.pair=vids[i];vids[i].pair=im;
     });
   }
-  var added=0,live=0,paired=0,motion=0,done={};
+  var added=0,live=0,paired=0,motion=0,done={},newCards=[];
+  function hang(card){addCard(card);newCards.push(card);added++}
   for(var idx=0;idx<entries.length;idx++){
     var e=entries[idx];
     if(done[idx])continue;
@@ -865,51 +1042,60 @@ async function handleFiles(files){
       var imgE=e.kind==="image"?e:e.pair,vidE=e.kind==="video"?e:e.pair;
       done[entries.indexOf(imgE)]=done[entries.indexOf(vidE)]=true;
       var pairUrl=URL.createObjectURL(vidE.f);
-      addCard({
+      hang({
         kind:"video",src:pairUrl,
         videoSrc:pairUrl,coverSrc:URL.createObjectURL(imgE.f),
+        videoBlob:vidE.f,coverBlob:imgE.f,
         cap:capName(imgE.f,"实况照片"),date:fmtDate(imgE.f.lastModified),
         live:true,uploaded:true
       });
-      added++;live++;paired++;
+      live++;paired++;
     }else if(e.kind==="video"){
       done[idx]=true;
       var url=URL.createObjectURL(e.f);
-      addCard({
+      hang({
         kind:"video",src:url,videoSrc:url,coverSrc:null,
+        videoBlob:e.f,
         cap:capName(e.f,"实况照片"),date:fmtDate(e.f.lastModified),
         live:true,uploaded:true
       });
-      added++;live++;
+      live++;
     }else{
       done[idx]=true;
       var coverUrl=URL.createObjectURL(e.f);
-      var mvUrl=await motionVideoUrl(e.f);
-      if(mvUrl){
-        addCard({
+      var mvBlob=await motionVideoBlob(e.f);
+      if(mvBlob){
+        var mvUrl=URL.createObjectURL(mvBlob);
+        hang({
           kind:"video",src:mvUrl,videoSrc:mvUrl,coverSrc:coverUrl,
+          videoBlob:mvBlob,coverBlob:e.f,
           cap:capName(e.f,"动态照片"),date:fmtDate(e.f.lastModified),
           live:true,uploaded:true,motion:true
         });
-        added++;live++;motion++;
+        live++;motion++;
       }else{
-        addCard({
-          kind:"image",src:coverUrl,
+        hang({
+          kind:"image",src:coverUrl,imageBlob:e.f,
           cap:capName(e.f,"照片"),date:fmtDate(e.f.lastModified),
           live:false,uploaded:true
         });
-        added++;
       }
     }
   }
   if(added){
     setScatter(0,false);
+    /* auto-save every new photo to this device's browser */
+    var results=await Promise.all(newCards.map(persistCard));
+    var failed=results.filter(function(ok){return !ok}).length;
     var extra=[];
     if(paired)extra.push(paired+" 张图片+视频配对");
     if(motion)extra.push(motion+" 张动态照片");
     toast("挂上啦 🎄 "+added+" 张"+
       (live?"（含 "+live+" 张实况"+(extra.length?"："+extra.join("、"):"")+"，捏住或点开自动播放）":"")+
-      "，点一张拉出来看",3600);
+      (failed
+        ?"；⚠️ "+failed+" 张没保存成功（"+saveFailNote(newCards[results.indexOf(false)])+"），下次打开可能不在"
+        :"；已自动保存，下次打开还在 ✅"),
+      failed?5200:3600);
   }
 }
 ["dragenter","dragover"].forEach(function(ev){
@@ -1095,7 +1281,7 @@ $("prevBtn").addEventListener("click",function(){stepViewer(-1)});
 $("nextBtn").addEventListener("click",function(){stepViewer(1)});
 $("bigCap").addEventListener("input",function(){
   var card=cards[viewerIndex];
-  if(card){card.cap=this.value;card.capEl.textContent=this.value}
+  if(card){card.cap=this.value;card.capEl.textContent=this.value;scheduleCaptionSave(card)}
 });
 $("removeBtn").addEventListener("click",function(){
   var card=cards[viewerIndex];
@@ -1106,8 +1292,9 @@ $("removeBtn").addEventListener("click",function(){
     var i=cards.indexOf(card);
     if(i>=0)cards.splice(i,1);
     if(card.el&&card.el.parentNode)card.el.parentNode.removeChild(card.el);
-    layoutAnchors();
-    toast("取下来啦");
+    deleteStored(card);revokeCardUrls(card);
+    layoutAnchors();updateSavedCount();
+    toast(card.uploaded?"取下来啦，已保存的副本也删掉了":"取下来啦");
   },480);
 });
 window.addEventListener("keydown",function(e){
