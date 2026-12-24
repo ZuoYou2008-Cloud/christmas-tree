@@ -390,7 +390,7 @@ header .brand b{color:#ffd98a;font-weight:600}
 
 <div class="title">
   <div class="script">Merry<span>Christmas</span></div>
-  <p>把今年的照片和祝福，挂在光里。<br><span class="dim">树上 7 个位置：5 张真·实况 + 2 张雪景照片，捏住/点开实况，照片会活过来几秒再静止，点一下再活一次；点开任意一张可换成你的实况/照片（图片+视频一起选自动配对），换好自动保存</span><br><span class="dim gesture-dim">张手散开 / 握拳收回 · 食指左右移旋转 · 手靠近镜头画面放大 · 比耶✌️召唤圣诞老人飞过树顶</span></p>
+  <p>把今年的照片和祝福，挂在光里。<br><span class="dim">树上 7 个位置：5 张真·实况 + 2 张雪景照片，捏住/点开实况，照片会带着原声活过来几秒再静止，点一下再活一次；点开任意一张可换成你的实况/照片（图片+视频一起选自动配对），换好自动保存</span><br><span class="dim gesture-dim">张手散开 / 握拳收回 · 食指左右移旋转 · 手靠近镜头画面放大 · 比耶✌️召唤圣诞老人飞过树顶</span></p>
 </div>
 
 <aside id="gesturePanel" aria-label="手势控制">
@@ -652,7 +652,7 @@ function makeCardEl(card){
   el.setAttribute("role","button");el.tabIndex=0;
   el.setAttribute("aria-label",card.empty
     ?(card.live?"实况位置，空，点击上传实况照片或视频":"照片位置，空，点击上传照片")
-    :(card.kind==="video"?"实况照片：":card.live?"实况位置照片：":"照片：")+card.cap+"，点击拉出来看"+(card.kind==="video"?"，实况会活过来几秒":""));
+    :(card.kind==="video"?"实况照片：":card.live?"实况位置照片：":"照片：")+card.cap+"，点击拉出来看"+(card.kind==="video"?"，实况会带着原声活过来几秒":""));
   var pin=document.createElement("div");pin.className="pin";el.appendChild(pin);
   var media=document.createElement("div");media.className="media";
   /* paused first frame of the live video, used as the still cover
@@ -1288,6 +1288,7 @@ var bigVideo=null;
 function stopBigVideo(){
   if(bigVideo){
     var v=bigVideo;bigVideo=null;v._stopped=true;
+    duckMusic(false);
     clearTimeout(v._startTimer);
     try{v.pause()}catch(e){}
     /* drop the source so stepping/closing stops the download;
@@ -1316,17 +1317,15 @@ function fillBig(card){
   }else if(card.kind==="video"){
     /* A live photo the way the phone album plays it, not a video
        player: the still cover is what you see first, then the
-       photo quietly comes alive for a few seconds — the motion
-       fades in under the cover, plays through once, and settles
-       back onto the still. No progress bar, no play button, no
-       sound, no looping jump-cut. Tap the settled photo and it
-       comes alive again. Starting muted+inline is also what lets
-       every phone browser (WeChat included) start it in place
-       instead of refusing or hijacking fullscreen. */
+       photo comes alive for a few seconds with its original
+       sound — the motion fades in under the cover, plays
+       through once, and settles back onto the still. No progress
+       bar, no play button, no looping jump-cut. Tap the settled
+       photo and it comes alive again. Inline playback keeps it
+       in place instead of hijacking fullscreen. */
     var v=document.createElement("video");
-    v.muted=true;v.defaultMuted=true;v.volume=0;
+    v.muted=false;v.defaultMuted=false;v.volume=1;
     v.playsInline=true;v.loop=false;v.preload="auto";
-    v.setAttribute("muted","");
     v.setAttribute("playsinline","");
     v.setAttribute("webkit-playsinline","");
     v.setAttribute("x5-video-player-type","h5-page");
@@ -1345,11 +1344,19 @@ function fillBig(card){
     function comeAlive(){
       if(v._stopped)return;
       ended=false;loadFailed=false;
+      v.muted=false;v.volume=1;   /* the live photo's own sound */
       var p;
       try{p=v.play()}catch(e){p=null}
       if(p&&p.catch)p.catch(function(){
-        /* refused for now: stay on the still, a tap retries */
-        started=false;
+        if(v._stopped)return;
+        /* the browser refused sound for now (e.g. pinch-opened by
+           gesture, with no tap yet): still come alive muted rather
+           than staying frozen — tapping the photo turns its sound
+           on, and a tap after it settles replays it with sound */
+        v.muted=true;
+        var p2;
+        try{p2=v.play()}catch(e){p2=null}
+        if(p2&&p2.catch)p2.catch(function(){started=false});
       });
     }
     function settle(){
@@ -1363,6 +1370,7 @@ function fillBig(card){
     v.addEventListener("playing",function(){
       if(v._stopped)return;
       started=true;ended=false;loadFailed=false;
+      if(!v.muted)duckMusic(true);   /* let the live photo's sound through */
       /* motion is rolling underneath — fade the still away */
       if(cover){
         setTimeout(function(){
@@ -1373,11 +1381,13 @@ function fillBig(card){
     v.addEventListener("ended",function(){
       if(v._stopped)return;
       ended=true;started=false;
+      duckMusic(false);
       settle();   /* drift back to the still photo */
     });
     v.addEventListener("error",function(){
       if(v._stopped||!v.getAttribute("src"))return;
       loadFailed=true;started=false;
+      duckMusic(false);
       settle();   /* never leave a broken-player look: just the photo */
     },true);
     v.addEventListener("contextmenu",function(e){e.preventDefault()});
@@ -1389,9 +1399,13 @@ function fillBig(card){
       }else if(ended||v.paused){
         try{v.currentTime=0}catch(e){}
         comeAlive();
+      }else if(v.muted){
+        /* it had to start muted (browser refused sound): this tap
+           is the gesture that lets its original sound on */
+        v.muted=false;v.volume=1;duckMusic(true);
       }
-      /* while it is alive, tapping does nothing — it is a photo,
-         not a player to pause */
+      /* while it is alive with sound, tapping does nothing — it is
+         a photo, not a player to pause */
     });
     bigMedia.appendChild(v);
     if(cover)bigMedia.appendChild(cover);
@@ -1696,6 +1710,12 @@ function scheduleMusic(){
   }
   musicTimer=setTimeout(scheduleMusic,220);
 }
+/* while a live photo plays with its own sound, the music box
+   drops right down so the two don't talk over each other */
+function duckMusic(duck){
+  if(!audioCtx||!musicGain||!musicOn)return;
+  musicGain.gain.setTargetAtTime(duck?0.12:1,audioCtx.currentTime,0.08);
+}
 function syncMusicBtn(){
   var b=$("musicBtn");
   b.classList.toggle("on",musicOn);
@@ -1706,7 +1726,8 @@ function beginMusic(){
   musicOn=true;syncMusicBtn();
   if(musicGain){
     musicGain.gain.cancelScheduledValues(audioCtx.currentTime);
-    musicGain.gain.setTargetAtTime(1,audioCtx.currentTime,0.03);
+    var liveSounding=bigVideo&&!bigVideo.paused&&!bigVideo.muted;
+    musicGain.gain.setTargetAtTime(liveSounding?0.12:1,audioCtx.currentTime,0.03);
   }
   noteIdx=0;nextNoteAt=audioCtx.currentTime+0.08;scheduleMusic();
   toast("🎵 铃儿响叮当");
