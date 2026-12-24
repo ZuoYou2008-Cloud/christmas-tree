@@ -762,10 +762,16 @@
           var tips = [4, 8, 12, 16, 20], sum = 0;
           tips.forEach(function (i) { sum += dist(wrist, lm[i]); });
           var ratio = (sum / tips.length) / palm; // 握拳≈0.9 张手≈1.9
+          var ext = {};
+          tips.forEach(function (i) { ext[i] = dist(wrist, lm[i]) / palm; });
+          // 只伸食指 = 转圈模式；五指张开 = 散开；握拳 = 聚回
+          var indexOnly = ext[8] > 1.22 && ext[12] < 1.08 && ext[16] < 1.08 && ext[20] < 1.05;
           var target = Math.max(0, Math.min(1, (ratio - 1.02) / 0.72));
+          if (indexOnly) target = 0.1;
           // 手/食指在镜头前画圈 -> 圣诞树跟着转（看指尖轨迹绕轨迹中心的角度）
           var tip = lm[8];
-          handTrail.push({ x: tip.x, y: tip.y });
+          if (!indexOnly) { handTrail = []; prevFingerAng = null; }
+          else handTrail.push({ x: tip.x, y: tip.y });
           if (handTrail.length > 36) handTrail.shift();
           fingerSpin *= 0.86;
           if (handTrail.length >= 12) {
@@ -791,7 +797,7 @@
           }
           if (fingerSpin > 0.22) target = Math.min(target, 0.12); // 转圈时先聚成树
           gestureScatter = gestureScatter === null ? target : gestureScatter + (target - gestureScatter) * 0.35;
-          camLabel.textContent = fingerSpin > 0.22 ? "☝️ 手指转圈·圣诞树跟着转！" : (target > 0.55 ? "🖐️ 张手·散开！" : (target < 0.3 ? "✊ 握拳·聚回！" : "🤏 半张半合…"));
+          camLabel.textContent = indexOnly ? (fingerSpin > 0.18 ? "☝️ 转圈中·圣诞树跟着转！" : "☝️ 只伸食指画圈旋转") : (target > 0.55 ? "🖐️ 张手·散开！" : (target < 0.3 ? "✊ 握拳·聚回！" : "🤏 半张半合…"));
         } else {
           prevFingerAng = null; handTrail = []; camLabel.textContent = "找手手…把手放镜头前";
         }
@@ -806,7 +812,7 @@
         gestureBtn.setAttribute("aria-pressed", "true");
         gestureBtn.textContent = "🖐️ 关手势";
         camWrap.classList.add("on");
-        setHint("☝️ 食指画圈圣诞树跟着转，🖐️ 张手散开，✊ 握拳聚回");
+        setHint("☝️ 只伸食指画圈旋转，🖐️ 五指张开散开，✊ 握拳聚回");
       });
     }).catch(function () {
       gestureLoading = false;
