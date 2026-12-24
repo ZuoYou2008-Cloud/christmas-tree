@@ -79,9 +79,10 @@
     <div class="sub">奶蛙 · 奶豆 · 奶鸡 · 奶狗 · 奶鼠 · 奶蛋 全家上树，豆奶站树顶 ⭐</div>
   </header>
   <footer>
-    <div class="hint" id="hint">👆 按住滑动，奶龙们散开满天飞；松开就聚回圣诞树</div>
+    <div class="hint" id="hint">👆 按住滑动散开，左右拖动还能转树；松开聚回</div>
     <div class="controls">
       <button id="burstBtn" type="button">🎉 撒欢一下</button>
+      <button id="rotateBtn" class="ghost" type="button" aria-pressed="true">🔄 旋转中</button>
       <button id="gestureBtn" class="ghost" type="button" aria-pressed="false">🖐️ 开启手势控制</button>
       <button id="musicBtn" class="ghost" type="button" aria-pressed="false">🔔 圣诞音乐</button>
     </div>
@@ -404,7 +405,7 @@
       off = Math.sign(off) * Math.pow(Math.abs(off), 0.72); // 中间更密
       particles.push({
         kind: bag[(Math.random() * bag.length) | 0],
-        t: t, off: off * halfW,
+        t: t, off: off * halfW, ang: Math.random() * Math.PI * 2, rad: Math.sqrt(Math.random()) * halfW, depth: 0,
         sx: Math.random(), sy: Math.random() * 0.92,
         x: W / 2, y: H / 2, vx: 0, vy: 0,
         size: (small ? 21 : 27) * (0.62 + t * 0.75) * (0.8 + Math.random() * 0.45),
@@ -453,17 +454,26 @@
   /* ---------- 交互 ---------- */
   function setHint(t) { hint.textContent = t; }
   canvas.addEventListener("pointerdown", function (e) {
-    pointer.down = true; pointer.x = e.clientX; pointer.y = e.clientY;
+    pointer.down = true; pointer.x = e.clientX; pointer.y = e.clientY; lastPointerX = e.clientX;
     canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener("pointermove", function (e) {
+    if (pointer.down && lastPointerX !== null) rotVel += (e.clientX - lastPointerX) * 0.00045;
+    lastPointerX = e.clientX;
     pointer.x = e.clientX; pointer.y = e.clientY;
   });
-  function release() { pointer.down = false; }
+  function release() { pointer.down = false; lastPointerX = null; }
   canvas.addEventListener("pointerup", release);
   canvas.addEventListener("pointercancel", release);
 
   var burstUntil = 0;
+  var rotAngle = 0, rotVel = 0, autoRotate = true, lastPointerX = null;
+  document.getElementById("rotateBtn").addEventListener("click", function () {
+    autoRotate = !autoRotate;
+    this.textContent = autoRotate ? "🔄 旋转中" : "🔄 开始旋转";
+    this.setAttribute("aria-pressed", autoRotate ? "true" : "false");
+    setHint(autoRotate ? "🔄 圣诞树转起来啦，左右拖动可以加速" : "⏸️ 旋转停了，点「开始旋转」继续转");
+  });
   document.getElementById("burstBtn").addEventListener("click", function () {
     burstUntil = performance.now() + 2600;
     particles.forEach(function (p) {
@@ -471,7 +481,7 @@
       p.vx += Math.cos(a) * f; p.vy += Math.sin(a) * f - 2;
     });
     setHint("🎉 奶龙全家撒欢啦！一会儿自己聚回来～");
-    setTimeout(function () { setHint("👆 按住滑动，奶龙们散开满天飞；松开就聚回圣诞树"); }, 3200);
+    setTimeout(function () { setHint("👆 按住滑动散开，左右拖动还能转树；松开聚回"); }, 3200);
   });
 
   /* ---------- 背景 ---------- */
@@ -546,17 +556,21 @@
     else if (pointer.down || now < burstUntil) scatterTarget = 1;
     else if (now - startTime > 500) scatterTarget = 0;
     scatter += (scatterTarget - scatter) * Math.min(1, dt / 420);
+    if (autoRotate && !reduced) rotAngle += dt * 0.00045 * (1 - scatter * 0.7);
+    rotAngle += rotVel * dt; rotVel *= Math.pow(0.94, dt / 16.7);
 
     drawBackground(now);
     var geo = treeGeom();
     drawGifts(geo);
 
-    // 奶龙粒子
+    // 奶龙粒子（按深度排序，远的先画）
+    particles.forEach(function (p) { p.depth = Math.cos(p.ang + rotAngle); });
+    particles.sort(function (a, b) { return a.depth - b.depth; });
     for (var i = 0; i < particles.length; i++) {
       var p = particles[i];
       var local = Math.max(0, Math.min(1, (scatter - p.delay * 0.4) / (1 - p.delay * 0.4)));
       var ease = local * local * (3 - 2 * local);
-      var treeX = geo.cx + p.off * geo.maxW;
+      var treeX = geo.cx + Math.sin(p.ang + rotAngle) * p.rad * geo.maxW;
       var treeY = geo.topY + p.t * geo.treeH + Math.sin(tSec * 1.6 + p.phase) * (reduced ? 0 : 2.2);
       var driftX = Math.sin(tSec * 0.7 + p.phase) * 16;
       var driftY = Math.cos(tSec * 0.55 + p.phase * 1.3) * 13;
@@ -575,9 +589,10 @@
       p.vx += (tx - p.x) * 0.045; p.vy += (ty - p.y) * 0.045;
       p.vx *= 0.86; p.vy *= 0.86;
       p.x += p.vx * (dt / 16.7); p.y += p.vy * (dt / 16.7);
-      var size = p.size * (1 + ease * 0.25);
+      var size = p.size * (1 + ease * 0.25) * (0.72 + 0.38 * (p.depth + 1) / 2 + ease * 0.25);
       var rot = Math.sin(tSec * 1.8 + p.phase) * (0.07 + ease * 0.3) + p.spin * ease;
       ctx.save();
+      ctx.globalAlpha = 0.5 + 0.5 * (p.depth + 1) / 2 + ease * 0.4; if (ctx.globalAlpha > 1) ctx.globalAlpha = 1;
       ctx.translate(p.x, p.y); ctx.rotate(rot);
       var sp = sprites[p.kind], ar = (sp.width && sp.height) ? sp.width / sp.height : 1;
       var dw = ar >= 1 ? size : size * ar, dh = ar >= 1 ? size / ar : size;
@@ -591,8 +606,8 @@
     ctx.globalCompositeOperation = "lighter";
     lights.forEach(function (L) {
       var halfW = Math.pow(L.t, 0.92) * geo.maxW;
-      var lx = geo.cx + Math.cos(L.ang + tSec * 0.25) * halfW;
-      var ly = geo.topY + L.t * geo.treeH + Math.sin(L.ang + tSec * 0.25) * 5;
+      var lx = geo.cx + Math.cos(L.ang + rotAngle) * halfW;
+      var ly = geo.topY + L.t * geo.treeH + Math.sin(L.ang + rotAngle) * 5;
       var sx2 = L.sx * W, sy2 = L.sy * H * 0.9;
       var x = lx + (sx2 - lx) * scatter, y = ly + (sy2 - ly) * scatter;
       var tw = 0.55 + 0.45 * Math.sin(tSec * 3.4 + L.phase);
