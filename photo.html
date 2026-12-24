@@ -319,7 +319,7 @@ header .brand b{color:#ffd98a;font-weight:600}
 
 <div class="title">
   <div class="script">Merry<span>Christmas</span></div>
-  <p>把今年的照片和祝福，挂在光里。<br><span class="dim">点「散开」或双击屏幕散成星河 · 再点「聚合」聚回树 · 张手停住也能散开</span></p>
+  <p>把今年的照片和祝福，挂在光里。<br><span class="dim">点「散开」或双击屏幕散成星河 · 张手散开 / 握拳收回 · 左右移动跟随旋转</span></p>
 </div>
 
 <aside id="gesturePanel" aria-label="手势控制">
@@ -330,11 +330,12 @@ header .brand b{color:#ffd98a;font-weight:600}
   </div>
   <div id="gStatus">手势未开启</div>
   <ul>
+    <li><b>🖐 张开</b><span>散开星河</span></li>
+    <li><b>✊ 握拳</b><span>收回聚树</span></li>
+    <li><b>左右移动</b><span>跟随手旋转</span></li>
     <li><b>移动手</b><span>光圈对准照片</span></li>
     <li><b>捏住</b><span>拿起高亮那张</span></li>
     <li><b>拿着左右移</b><span>换一张，松开放回</span></li>
-    <li><b>握拳 / 张开</b><span>聚树 / 散星河</span></li>
-    <li><b>张手左右移</b><span>转动</span></li>
   </ul>
 </aside>
 
@@ -417,6 +418,7 @@ var meteor=null,nextMeteorAt=2.5;
 var cursor={x:0,y:0,tx:0,ty:0,visible:false,pinchRatio:1,pinching:false};
 var aimedIndex=-1;
 var followX=0,followY=0,followStartAt=0;
+var handControlUntil=0;   // open palm / fist held: the hand drives rotation, auto-rotate pauses
 var switchAnchorX=null,switchCooldownUntil=0;
 
 /* ---------------- header ---------------- */
@@ -1038,7 +1040,7 @@ function frame(ts){
     if(frameEma>34&&quality>0.55)quality=Math.max(0.55,quality-0.15);
     else if(frameEma<15&&quality<1)quality=Math.min(1,quality+0.15);
   }
-  if(autoRotate&&!dragging&&!viewerOpen)rotY+=dt*0.22;
+  if(autoRotate&&!dragging&&!viewerOpen&&performance.now()>handControlUntil)rotY+=dt*0.22;
   if(!dragging&&Math.abs(rotVel)>0.0004){rotY+=rotVel;rotVel*=0.94}
   scatter+=(scatterTarget-scatter)*Math.min(1,dt*(scatterTarget>scatter?3.4:2.8));
   if(burst>0)burst=Math.max(0,burst-dt*1.35);
@@ -1319,8 +1321,9 @@ var gestureOn=false,gestureLoading=false,handsObj=null,cameraObj=null;
    and sideways travel flips to the neighbouring photo; releasing the
    pinch, opening the palm or holding a fist puts it back (pose lock
    stops that same pose from instantly scattering/gathering).
-   fist = gather tree | open palm still = scatter galaxy
-   open palm moving left/right = rotate (never scatters while moving)
+   open palm = scatter galaxy at once | fist = gather tree at once
+   either pose moving left/right = rotate following the hand
+   (the pose picks scatter vs gather; sideways travel always rotates)
    index finger only = aiming pose. 2-frame confirm, angle+distance
    finger checks on EMA-smoothed landmarks, pinch latch 0.42/0.60,
    short cooldowns; hand leaving the frame keeps the current state. */
@@ -1411,6 +1414,21 @@ function rawGesture(g){
   if(g.idx&&g.count===1)return "index";
   return "neutral";
 }
+/* Sideways hand travel -> rotation, shared by open palm and fist.
+   Displacement accumulates from an anchor so slow drifts still turn
+   the tree; leftover speed becomes inertia, and holding the hand
+   still settles it instead of drifting. */
+function applyHandRotation(now){
+  if(sm.rotateAnchor===null){sm.rotateAnchor=sm.palmSmooth;return false}
+  var disp=sm.palmSmooth-sm.rotateAnchor;
+  if(Math.abs(disp)<0.0035){rotVel*=0.72;return false}
+  var rotDelta=Math.max(-0.18,Math.min(0.18,disp*7.2));
+  rotY+=rotDelta;
+  rotVel=Math.max(-0.05,Math.min(0.05,rotDelta*0.22));
+  sm.rotateAnchor=sm.palmSmooth;
+  sm.lastMoveAt=now;
+  return true;
+}
 function onHands(results){
   var cvs=$("camCanvas"),c=cvs.getContext("2d");
   c.clearRect(0,0,cvs.width,cvs.height);
@@ -1476,7 +1494,9 @@ function onHands(results){
   var palmDx=sm.palmPrev===null?0:sm.palmSmooth-sm.palmPrev;
   sm.palmVel=sm.palmVel*0.55+palmDx*0.45;
   if(sm.rotateAnchor===null)sm.rotateAnchor=sm.palmSmooth;
-  if(raw==="open"&&sm.prevRaw!=="open"){
+  if((raw==="open"||raw==="fist")&&sm.prevRaw!==raw){
+    /* entering a rotating pose: anchor here so the pose change
+       itself never jump-rotates; travel from now on rotates */
     sm.rotateAnchor=sm.palmSmooth;sm.openStillSince=0;
   }
   sm.prevRaw=raw;
@@ -1485,6 +1505,7 @@ function onHands(results){
          fist puts it back; while pinched, moving the hand left or
          right past a threshold flips to the neighbouring photo --- */
   if(viewerOpen){
+    rotVel*=0.8;sm.rotateAnchor=sm.palmSmooth;
     var heldCap=cards[viewerIndex]?cards[viewerIndex].cap:"";
     if(raw==="fist"&&confirmed&&now>sm.viewerGraceUntil){
       sm.fistCloseFrames++;
@@ -1546,7 +1567,7 @@ function onHands(results){
 
   /* --- pinch: grab exactly the highlighted (aimed) photo --- */
   if(raw==="pinch"){
-    sm.openStillSince=0;
+    sm.openStillSince=0;rotVel*=0.8;sm.rotateAnchor=sm.palmSmooth;
     if(confirmed&&now>sm.cooldownUntil){
       var best=aimedIndex;
       if(best<0||!cards[best]){ /* fallback: nearest to the cursor */
@@ -1569,47 +1590,38 @@ function onHands(results){
     return;
   }
 
-  /* --- fist: gather into a tree (3 of 4 curled) --- */
+  /* --- fist: gather into a tree at once; sideways travel rotates
+         the tree following the fist --- */
   if(raw==="fist"){
-    sm.openStillSince=0;sm.rotateAnchor=sm.palmSmooth;
+    sm.openStillSince=0;
+    handControlUntil=now+450;
     if(confirmed&&scatterTarget!==0&&now>sm.cooldownUntil&&sm.poseLock!=="fist"){
       setScatter(0,false);sm.cooldownUntil=now+400;
     }
-    setGStatus(seen+"握拳 ✊ 聚成一棵树"+
-      (g.curled<4?"（"+g.curled+"/4 指收拢）":""));
+    var fistTurning=applyHandRotation(now);
+    if(sm.poseLock==="fist")
+      setGStatus("✊ 握拳 · 换个姿势后再握拳收回 · 左右移动旋转");
+    else
+      setGStatus(seen+"✊ 握拳收回 · 左右移动旋转"+(fistTurning?"中":""));
     return;
   }
 
-  /* --- open palm: moving = rotate, held still ~0.5s = scatter --- */
+  /* --- open palm: scatter into the star river at once (no waiting
+         for stillness); sideways travel rotates following the palm --- */
   if(raw==="open"){
-    var disp=sm.palmSmooth-sm.rotateAnchor;
-    var moving=Math.abs(disp)>=0.006||
-               (Math.abs(sm.palmVel)>0.0017&&Math.abs(disp)>=0.004)||
-               Math.abs(palmDx)>=0.006;
-    if(moving){
-      /* rotate by the whole displacement since the anchor, so even a
-         slow small drift accumulates and turns; leftover speed
-         becomes inertia in the render loop */
-      var rotDelta=Math.max(-0.16,Math.min(0.16,disp*6.8));
-      rotY+=rotDelta;
-      rotVel=Math.max(-0.045,Math.min(0.045,rotDelta*0.20));
-      sm.rotateAnchor=sm.palmSmooth;
-      sm.lastMoveAt=now;sm.openStillSince=0;
-      setGStatus(seen+"张开 🖐 左右移动转动中");
-      return;
-    }
-    if(!sm.openStillSince)sm.openStillSince=now;
-    if(confirmed&&now-sm.openStillSince>=500&&scatterTarget!==1&&now>sm.cooldownUntil&&sm.poseLock!=="open"){
+    sm.openStillSince=0;
+    handControlUntil=now+450;
+    if(confirmed&&scatterTarget!==1&&now>sm.cooldownUntil&&sm.poseLock!=="open"){
       setScatter(1,false);sm.cooldownUntil=now+400;
-      setGStatus("已识别：张开 🖐 散成星河 ✨");
-    }else if(scatterTarget===1){
-      setGStatus(seen+"张开 🖐 星河中，左右移动转动");
-    }else{
-      setGStatus(seen+"张开 🖐 停住散成星河，移动转动");
     }
+    var palmTurning=applyHandRotation(now);
+    if(sm.poseLock==="open")
+      setGStatus("🖐 张开 · 换个姿势后再张手散开 · 左右移动旋转");
+    else
+      setGStatus(seen+"🖐 张开散开 · 左右移动旋转"+(palmTurning?"中":""));
     return;
   }
-  sm.openStillSince=0;sm.rotateAnchor=sm.palmSmooth;
+  sm.openStillSince=0;sm.rotateAnchor=sm.palmSmooth;rotVel*=0.85;
 
   /* --- index finger only: the aiming pose, triggers nothing --- */
   if(raw==="index"){
@@ -1636,7 +1648,7 @@ $("gestureBtn").addEventListener("click",function(){
     sm.pinchHeld=false;sm.pinchLatch=false;sm.releaseFrames=0;
     sm.palmSmooth=null;sm.palmPrev=null;sm.palmVel=0;sm.rotateAnchor=null;
     sm.openStillSince=0;sm.smoothLm=null;sm.lastSeenAt=0;sm.lostSince=0;
-    sm.fistCloseFrames=0;sm.poseLock="";
+    sm.fistCloseFrames=0;sm.poseLock="";handControlUntil=0;
     cursor.visible=false;cursor.pinching=false;aimedIndex=-1;
     if(cameraObj&&cameraObj.stop)cameraObj.stop();
     var v=$("camVideo");
@@ -1673,7 +1685,7 @@ $("gestureBtn").addEventListener("click",function(){
       $("camVideo").style.display="block";
       $("camHint").style.display="none";
       setGStatus("把手伸到镜头中央 ✋ 光线亮一点");
-      toast("手势开好啦：移动手对准照片，捏住拿起 · 握拳聚树 · 张开散星河",3600);
+      toast("手势开好啦：🖐 张开散开 · ✊ 握拳收回 · 左右移动旋转 · 捏住拿照片",3600);
     })
     .catch(function(err){
       gestureLoading=false;
