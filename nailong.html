@@ -717,6 +717,7 @@
   var camWrap = document.getElementById("camWrap");
   var camLabel = document.getElementById("camLabel");
   var camStream = null, handsObj = null, camObj = null, gestureLoading = false;
+  var prevFingerAng = null, fingerSpin = 0;
 
   function loadScript(src) {
     return new Promise(function (resolve, reject) {
@@ -762,10 +763,30 @@
           tips.forEach(function (i) { sum += dist(wrist, lm[i]); });
           var ratio = (sum / tips.length) / palm; // 握拳≈0.9 张手≈1.9
           var target = Math.max(0, Math.min(1, (ratio - 1.02) / 0.72));
+          // 食指绕掌心画圈 -> 圣诞树跟着转
+          var palmC = lm[9], tip = lm[8];
+          var fdx = tip.x - palmC.x, fdy = tip.y - palmC.y;
+          var fr = Math.sqrt(fdx * fdx + fdy * fdy) / palm;
+          fingerSpin *= 0.82;
+          if (fr > 0.55) {
+            var fang = Math.atan2(fdy, fdx);
+            if (prevFingerAng !== null) {
+              var dAng = fang - prevFingerAng;
+              while (dAng > Math.PI) dAng -= Math.PI * 2;
+              while (dAng < -Math.PI) dAng += Math.PI * 2;
+              if (Math.abs(dAng) < 1.2) { // 前置摄像头镜像，取反才跟手指方向一致
+                rotAngle -= dAng * 1.6;
+                rotVel = rotVel * 0.6 - dAng * 0.012;
+                fingerSpin += Math.abs(dAng);
+              }
+            }
+            prevFingerAng = fang;
+          } else prevFingerAng = null;
+          if (fingerSpin > 0.35) target = Math.min(target, 0.12); // 转圈时先聚成树
           gestureScatter = gestureScatter === null ? target : gestureScatter + (target - gestureScatter) * 0.35;
-          camLabel.textContent = target > 0.55 ? "🖐️ 张手·散开！" : (target < 0.3 ? "✊ 握拳·聚回！" : "🤏 半张半合…");
+          camLabel.textContent = fingerSpin > 0.35 ? "☝️ 手指转圈·圣诞树跟着转！" : (target > 0.55 ? "🖐️ 张手·散开！" : (target < 0.3 ? "✊ 握拳·聚回！" : "🤏 半张半合…"));
         } else {
-          camLabel.textContent = "找手手…把手放镜头前";
+          prevFingerAng = null; camLabel.textContent = "找手手…把手放镜头前";
         }
       });
       camObj = new window.Camera(video, {
@@ -778,7 +799,7 @@
         gestureBtn.setAttribute("aria-pressed", "true");
         gestureBtn.textContent = "🖐️ 关手势";
         camWrap.classList.add("on");
-        setHint("🖐️ 张开手奶龙散开，✊ 握拳聚回圣诞树");
+        setHint("☝️ 食指画圈圣诞树跟着转，🖐️ 张手散开，✊ 握拳聚回");
       });
     }).catch(function () {
       gestureLoading = false;
