@@ -334,6 +334,9 @@ header .brand b{color:#ffd98a;font-weight:600}
   font-size:20px;font-weight:700;letter-spacing:.1em;color:#ffe9bb;pointer-events:none;text-align:center;padding:20px;
 }
 #dropVeil.show{display:flex}
+/* not display:none — some phone webviews won't open the photo picker
+   for a hidden file input when it is clicked programmatically */
+#fileInput{position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none}
 
 @media (max-width:760px){
   .card{width:54px;padding:4px 4px 0}
@@ -444,7 +447,7 @@ header .brand b{color:#ffd98a;font-weight:600}
   <div class="row"><div>粒子密度<small>星河更密更亮（耗电）</small></div><button class="toggle on" id="setDense" type="button">高</button></div>
   <div class="row"><div>已保存照片<small id="savedCount">上传后自动保存到这台设备的浏览器里，换设备不互通，下次打开自动挂回</small></div><button class="toggle danger" id="clearSavedBtn" type="button">清空</button></div>
 </div>
-<input id="fileInput" type="file" accept="image/*,video/*,.heic,.heif,.mov,.mp4,.m4v,.jpg,.jpeg" multiple hidden>
+<input id="fileInput" type="file" accept="image/*,video/*,.heic,.heif,.mov,.mp4,.m4v,.jpg,.jpeg" multiple tabindex="-1" aria-hidden="true">
 
 <div id="viewer" role="dialog" aria-label="照片大图">
   <div class="backdrop" id="viewerBackdrop"></div>
@@ -890,8 +893,13 @@ $("clearSavedBtn").addEventListener("click",function(){
 var fileInput=$("fileInput");
 $("uploadBtn").addEventListener("click",function(){fileInput.click()});
 fileInput.addEventListener("change",function(){
-  handleFiles(fileInput.files);fileInput.value="";
+  var picked=Array.prototype.slice.call(fileInput.files||[]);
+  fileInput.value="";   /* cleared only after the snapshot, so the same photo can be picked again */
+  handleFiles(picked).catch(uploadFailed);
 });
+function uploadFailed(){
+  toast("上传没成功，换张照片再试一次；如果在微信里打不开相册，点右上角「···」用浏览器打开再传",5200);
+}
 function fmtDate(ts){
   var d=new Date(ts||Date.now());
   function p(n){return (n<10?"0":"")+n}
@@ -997,10 +1005,17 @@ async function motionVideoBlob(f){
   }catch(e){return null}
 }
 async function handleFiles(files){
-  if(!files||!files.length)return;
-  if(restoreDone)await restoreDone;   /* keep saved order after restored photos */
+  /* snapshot first, before any await: a live FileList is emptied when
+     the input is cleared / the drop event ends */
+  var list=Array.prototype.slice.call(files||[]);
+  if(!list.length)return;
+  if(restoreDone){
+    /* keep saved order after restored photos, but a browser whose
+       IndexedDB hangs (some in-app webviews) must not block uploads */
+    await Promise.race([restoreDone,new Promise(function(r){setTimeout(r,1500)})]);
+  }
   var entries=[];
-  Array.prototype.forEach.call(files,function(f){
+  list.forEach(function(f){
     var kind=fileKind(f);
     if(kind)entries.push({f:f,kind:kind,key:baseKey(f.name),used:false,pair:null});
   });
@@ -1105,7 +1120,8 @@ async function handleFiles(files){
   window.addEventListener(ev,function(e){e.preventDefault();$("dropVeil").classList.remove("show")});
 });
 window.addEventListener("drop",function(e){
-  if(e.dataTransfer)handleFiles(e.dataTransfer.files);
+  if(e.dataTransfer)
+    handleFiles(Array.prototype.slice.call(e.dataTransfer.files||[])).catch(uploadFailed);
 });
 
 /* ---------------- viewer ---------------- */
