@@ -131,9 +131,38 @@ header .brand b{color:#ffd98a;font-weight:600}
 /* ---------- gesture panel ---------- */
 #gesturePanel{
   position:fixed;top:calc(46px + env(safe-area-inset-top,0px));right:16px;z-index:30;
-  width:176px;padding:10px;border-radius:14px;
+  width:176px;padding:6px 10px 10px;border-radius:14px;
   background:rgba(4,7,26,.38);border:1px solid rgba(190,205,255,.20);
   backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  transition:width .35s cubic-bezier(.22,1,.36,1),padding .35s cubic-bezier(.22,1,.36,1),border-radius .35s,background .35s;
+}
+#gestureToggle{
+  appearance:none;width:100%;min-height:32px;padding:4px 4px 7px;cursor:pointer;
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  background:transparent;border:0;border-radius:9px;color:#ffe9bb;
+  font:inherit;font-size:12.5px;font-weight:700;letter-spacing:.16em;text-align:left;
+  transition:background .2s,padding .35s cubic-bezier(.22,1,.36,1),min-height .35s;
+}
+#gestureToggle:hover{background:rgba(160,180,255,.14)}
+#gestureToggle:focus-visible{outline:2px solid rgba(255,217,138,.85);outline-offset:1px}
+#gestureToggle .chev{
+  flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;
+  font-size:11px;line-height:1;color:#ffd98a;letter-spacing:0;
+  background:rgba(255,217,138,.14);border:1px solid rgba(255,217,138,.35);
+  transform:rotate(180deg);transition:transform .35s cubic-bezier(.22,1,.36,1);
+}
+#gestureBody{
+  max-height:360px;opacity:1;overflow:hidden;visibility:visible;
+  transition:max-height .38s cubic-bezier(.22,1,.36,1),opacity .25s,visibility 0s;
+}
+#gesturePanel.collapsed{
+  width:124px;padding:5px;border-radius:99px;background:rgba(7,11,36,.62);
+}
+#gesturePanel.collapsed #gestureToggle{min-height:36px;padding:5px 6px 5px 12px}
+#gesturePanel.collapsed #gestureToggle .chev{transform:rotate(0deg)}
+#gesturePanel.collapsed #gestureBody{
+  max-height:0;opacity:0;visibility:hidden;pointer-events:none;
+  transition:max-height .38s cubic-bezier(.22,1,.36,1),opacity .2s,visibility 0s .38s;
 }
 #camWrap{position:relative;width:100%;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:rgba(4,7,26,.75);border:1px solid rgba(190,205,255,.18)}
 #camVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);opacity:0;display:none}
@@ -314,7 +343,10 @@ header .brand b{color:#ffd98a;font-weight:600}
   .title p{margin-top:6px;font-size:11.5px;line-height:1.55;max-width:64vw}
   .title p .dim{font-size:10.5px}
   .title p .gesture-dim{display:none}
-  #gesturePanel{width:124px;top:calc(42px + env(safe-area-inset-top,0px));right:10px;padding:8px}
+  #gesturePanel{width:124px;top:calc(42px + env(safe-area-inset-top,0px));right:10px;padding:4px 8px 8px}
+  #gesturePanel.collapsed{width:112px;padding:4px}
+  #gestureToggle{font-size:11.5px;min-height:30px;padding:3px 2px 6px}
+  #gesturePanel.collapsed #gestureToggle{min-height:34px;padding:4px 5px 4px 10px}
   #gesturePanel ul{font-size:10px;line-height:1.45}
   #gStatus{font-size:11px;margin:6px 2px 4px}
   header{padding-left:14px;padding-right:14px;font-size:11px}
@@ -331,6 +363,7 @@ header .brand b{color:#ffd98a;font-weight:600}
 }
 @media (prefers-reduced-motion:reduce){
   .card .sample.live-anim span,.card.live-card .media img,.card.live-card .media video,.sound-hint{animation:none}
+  #gesturePanel,#gestureToggle,#gestureToggle .chev,#gestureBody{transition:none}
 }
 </style>
 </head>
@@ -350,6 +383,10 @@ header .brand b{color:#ffd98a;font-weight:600}
 </div>
 
 <aside id="gesturePanel" aria-label="手势控制">
+  <button id="gestureToggle" type="button" aria-expanded="true" aria-controls="gestureBody" title="收起手势说明">
+    <span>手势说明</span><span class="chev" aria-hidden="true">▾</span>
+  </button>
+  <div id="gestureBody">
   <div id="camWrap">
     <video id="camVideo" playsinline muted></video>
     <canvas id="camCanvas" width="296" height="222"></canvas>
@@ -366,6 +403,7 @@ header .brand b{color:#ffd98a;font-weight:600}
     <li><b>捏住</b><span>拿起·实况自动播</span></li>
     <li><b>拿着左右移</b><span>换张·松开放回</span></li>
   </ul>
+  </div>
 </aside>
 
 <nav id="controls">
@@ -1125,6 +1163,25 @@ $("setDense").addEventListener("click",function(){
   denseOn=!denseOn;syncToggle("setDense",denseOn,"高","省电");
   buildParticles();quality=1;
   toast(denseOn?"粒子密度：高 ✨":"粒子密度：省电");
+});
+
+/* gesture help panel: tap the title to collapse it to a small pill
+   so it stops covering the tree; expanded by default, and the
+   choice is remembered on this device for the next visit */
+var gesturePanelOpen=true;
+try{gesturePanelOpen=window.localStorage.getItem("gesturePanelOpen")!=="0"}catch(e){}
+function setGesturePanel(open){
+  gesturePanelOpen=open;
+  $("gesturePanel").classList.toggle("collapsed",!open);
+  var btn=$("gestureToggle");
+  btn.setAttribute("aria-expanded",open?"true":"false");
+  btn.title=open?"收起手势说明":"展开手势说明";
+  try{window.localStorage.setItem("gesturePanelOpen",open?"1":"0")}catch(e){}
+}
+setGesturePanel(gesturePanelOpen);
+$("gestureToggle").addEventListener("click",function(e){
+  e.stopPropagation();
+  setGesturePanel(!gesturePanelOpen);
 });
 
 /* drag rotate + two-finger spread/pinch scatter */
