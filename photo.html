@@ -538,7 +538,7 @@ html.lite .card.live-card .media img,html.lite .card.live-card .media video{anim
     <li><b>靠近镜头</b><span>放大·远离缩小</span></li>
     <li><b>✌️ 比耶</b><span>召唤圣诞老人</span></li>
     <li><b>移动手</b><span>光圈对准照片</span></li>
-    <li><b>捏住</b><span>拿起·实况活过来</span></li>
+    <li><b>捏住</b><span>拿起·实况自动播放</span></li>
     <li><b>拿着左右移</b><span>换张·松开放回</span></li>
   </ul>
   </div>
@@ -1495,8 +1495,9 @@ window.addEventListener("drop",function(e){
 /* ---------------- viewer ---------------- */
 var viewer=$("viewer"),bigCard=$("bigCard"),bigMedia=$("bigMedia");
 var bigVideo=null,bigBadge=null;
-/* a tap in the last few seconds means the browser will let the
-   live photo's original sound on; a pinch-open (no tap) starts
+/* last real tap, for reference: tap-open and pinch-open both
+   auto-play a live photo with its original sound (see fillBig);
+   if a kernel refuses sound for a pinch, motion still starts
    muted and a tap on the photo turns the sound on */
 var lastUserTapAt=0;
 ["pointerdown","touchstart","click"].forEach(function(type){
@@ -1530,7 +1531,10 @@ function setBigAspect(w,h){
   bigMedia.style.aspectRatio=ar+" / 1";
   bigCard.style.setProperty("--big-ar-num",ar);
 }
-function fillBig(card,viaTap){
+/* playMode: true = opened by a tap, "pinch" = grabbed with the
+   pinch gesture. Both mean the same thing for a live photo:
+   it auto-plays at once, original sound included, no extra tap. */
+function fillBig(card,playMode){
   stopBigVideo();
   bigMedia.onclick=null;
   bigMedia.innerHTML="";
@@ -1576,11 +1580,13 @@ function fillBig(card,viaTap){
       if(cover.complete&&cover.naturalWidth)
         setBigAspect(cover.naturalWidth,cover.naturalHeight);
     }
-    /* sound only when this very open came from a tap (or the
-       previous photo was already sounding): a pinch-open minutes
-       after some unrelated tap must not try to unmute, which is
-       what made X5 pause the clip mid-motion */
-    var wantSound=!!viaTap;
+    /* A pinch grab auto-plays WITH the original sound, exactly
+       like a tap-open — the owner asked for 捏住自动播放, no
+       second tap for sound. The chain below still guarantees
+       motion if a kernel refuses sound: sound attempt first,
+       muted motion as fallback, then one unmute retry once the
+       picture is rolling (with pause recovery back to muted). */
+    var wantSound=!!playMode;
     var ended=false,loadFailed=false,started=false,revealed=false;
     var autoRetried=false,lastAttemptAt=0,recovering=false;
     var holdUntil=performance.now()+(reduced?40:140);
@@ -1594,25 +1600,41 @@ function fillBig(card,viaTap){
       var p;try{p=v.play()}catch(e){p=null}
       if(p&&p.catch)p.catch(function(){/* watchdog / tap retries */});
     }
-    /* opened by a tap: start WITH the original sound right inside
-       that tap — starting muted and unmuting half a second later
-       loses the first half of a 1-2s live clip and makes some
-       webviews pause it. If sound is refused, fall back to muted
-       motion immediately, never a frozen cover. */
+    /* opened by a tap or a pinch grab: start WITH the original
+       sound right away — starting muted and unmuting half a
+       second later loses the first half of a 1-2s live clip.
+       A pinch is not a tap, so some kernels refuse sound: fall
+       back to muted motion immediately (never a frozen cover),
+       and reveal() retries the unmute once it is rolling.
+       In WeChat, playing inside a WeixinJSBridge callback is
+       the sanctioned way past X5's autoplay block, so a pinch
+       grab there goes through the bridge first. */
     function playInitial(){
       if(v._stopped||ended)return;
       if(!wantSound){playMuted();return}
       lastAttemptAt=performance.now();
-      v.muted=false;v.volume=1;
-      var p;try{p=v.play()}catch(e){p=null}
-      if(p&&p.catch)p.catch(function(){
-        if(!v._stopped&&!ended&&v.paused)playMuted();
-      });
-      /* some kernels neither resolve nor reject a refused play():
-         if nothing is rolling shortly after, go muted */
+      function attemptSound(){
+        if(v._stopped||ended)return;
+        lastAttemptAt=performance.now();
+        v.muted=false;v.volume=1;
+        var p;try{p=v.play()}catch(e){p=null}
+        if(p&&p.catch)p.catch(function(){
+          if(!v._stopped&&!ended&&v.paused)playMuted();
+        });
+      }
+      if(IS_WX&&wxBridgeReady&&window.WeixinJSBridge){
+        try{
+          window.WeixinJSBridge.invoke("getNetworkType",{},function(){
+            if(!started&&v.paused)attemptSound();
+          });
+        }catch(e){attemptSound()}
+      }else attemptSound();
+      /* some kernels neither resolve nor reject a refused play()
+         (and a bridge callback may never come): if nothing is
+         rolling shortly after, go muted so it still moves */
       later(function(){
         if(!v._stopped&&!ended&&!started&&v.paused)playMuted();
-      },900);
+      },800);
     }
     function soundOn(){
       v.muted=false;v.volume=1;
@@ -1634,7 +1656,10 @@ function fillBig(card,viaTap){
       else badge("● LIVE · 点一下开原声");
     }
     function settle(){if(cover)cover.classList.add("show")}
-    v._retryPlay=function(){if(!started&&!ended)playMuted()};
+    v._retryPlay=function(){
+      if(started||ended)return;
+      if(wantSound)playInitial();else playMuted();
+    };
     v.addEventListener("loadedmetadata",function(){
       setBigAspect(v.videoWidth,v.videoHeight);
       if(!cover&&!started){try{v.currentTime=0.01}catch(e){}}
@@ -1669,7 +1694,21 @@ function fillBig(card,viaTap){
       if(v._stopped)return;
       ended=true;started=false;revealed=false;
       duckMusic(false);settle();
-      badge("● LIVE · 点一下再活一次");
+      /* still pinched = still holding the photo up, like a
+         press-and-hold on a phone live photo: after a short
+         settle on the still, it comes alive again on its own,
+         sound included. Letting go closes the viewer and stops
+         this video, which cancels the replay via _stopped. */
+      if(viewerOpen&&!closing&&typeof sm!=="undefined"&&sm.pinchHeld){
+        badge("● LIVE 实况");
+        later(function(){
+          if(v._stopped||!viewerOpen||closing)return;
+          if(typeof sm==="undefined"||!sm.pinchHeld)return;
+          ended=false;revealed=false;holdUntil=0;wantSound=true;
+          try{v.currentTime=0}catch(e){}
+          playInitial();
+        },650);
+      }else badge("● LIVE · 点一下再活一次");
     });
     v.addEventListener("error",function(){
       if(v._stopped||!v.getAttribute("src"))return;
@@ -1749,7 +1788,7 @@ function syncViewerCount(){
   var pos=filled.indexOf(cards[viewerIndex]);
   $("viewerCount").textContent=filled.length?(pos+1)+" / "+filled.length:"";
 }
-function openViewer(index,fromEl,viaTap){
+function openViewer(index,fromEl,playMode){
   if(index<0||index>=cards.length||closing||cards[index].empty)return;
   viewerIndex=index;viewerOpen=true;
   aimedIndex=-1;followX=0;followY=0;
@@ -1759,7 +1798,7 @@ function openViewer(index,fromEl,viaTap){
   syncViewerCount();
   var card=cards[index];
   viewer.classList.add("open");
-  fillBig(card,viaTap);
+  fillBig(card,playMode);
   cards.forEach(function(c){c.el.classList.toggle("held",c===card)});
   requestAnimationFrame(function(){
     viewer.classList.add("show");
@@ -1803,7 +1842,7 @@ function closeViewer(){
     cards.forEach(function(c){c.el.classList.remove("held")});
   },460);
 }
-function stepViewer(dir,viaTap){
+function stepViewer(dir,playMode){
   if(!viewerOpen||!cards.some(function(c){return !c.empty}))return;
   /* flipping while the current live photo is sounding keeps the
      sound on for the next one; otherwise a tap decides */
@@ -1812,7 +1851,7 @@ function stepViewer(dir,viaTap){
   do{next=(next+step+cards.length)%cards.length}while(cards[next].empty);
   viewerIndex=next;
   var card=cards[viewerIndex];
-  fillBig(card,viaTap||inheritSound);
+  fillBig(card,playMode||inheritSound);
   syncViewerCount();
   followStartAt=performance.now()+460;
   cards.forEach(function(c){c.el.classList.toggle("held",c===card)});
@@ -3034,7 +3073,8 @@ function onHands(results){
         if(switchAnchorX===null)switchAnchorX=cursor.x;
         var travel=cursor.x-switchAnchorX;
         if(Math.abs(travel)>W*0.15&&g.pinch<0.52&&now>switchCooldownUntil){
-          stepViewer(travel>0?1:-1);
+          /* flipped to by pinch: the next live photo auto-plays too */
+          stepViewer(travel>0?1:-1,"pinch");
           switchAnchorX=cursor.x;
           switchCooldownUntil=now+520;
           heldCap=cards[viewerIndex]?cards[viewerIndex].cap:"";
@@ -3089,11 +3129,15 @@ function onHands(results){
         });
       }
       if(best>=0){
-        openViewer(best,cards[best].el);
+        /* "pinch": a live photo auto-plays with its original
+           sound the moment it is grabbed, no tap needed */
+        openViewer(best,cards[best].el,"pinch");
         sm.pinchHeld=true;sm.pinchGraceUntil=now+300;
         sm.cooldownUntil=now+400;
         switchAnchorX=cursor.x;
-        setGStatus("已拿起「"+cards[best].cap+"」🤏 左右移换一张，松开放回");
+        setGStatus(cards[best].kind==="video"
+          ?"已拿起「"+cards[best].cap+"」🤏 实况自动播放中，捏着再活一遍，松开放回"
+          :"已拿起「"+cards[best].cap+"」🤏 左右移换一张，松开放回");
         return;
       }
     }
@@ -3387,7 +3431,37 @@ $("gestureBtn").addEventListener("click",function(){
 });
 
 syncScatterBtn();
-setTimeout(function(){toast("5 张实况 + 2 张雪景挂好啦 ❄️ 捏住/点开实况会活过来几秒，也可换成你的 · 点「散开」散成星河",3800)},700);
+setTimeout(function(){toast("5 张实况 + 2 张雪景挂好啦 ❄️ 捏住实况自动播放，也可换成你的 · 点「散开」散成星河",3800)},700);
+
+/* warm the default live videos in the background (metadata only,
+   one at a time, after the tree is up) so a pinch grab starts
+   playing at once instead of waiting on the download; skipped
+   on data-saver / slow connections, and uploaded live photos
+   are local blobs that need no warming */
+(function warmLiveVideos(){
+  var conn=navigator.connection||{};
+  if(conn.saveData||/2g/.test(conn.effectiveType||""))return;
+  var srcs=DEFAULT_SLOTS.filter(function(d){return d.video})
+    .map(function(d){return d.video});
+  var i=0;
+  function next(){
+    if(i>=srcs.length||document.hidden)return;
+    var v=document.createElement("video");
+    v.muted=true;v.playsInline=true;v.preload="metadata";
+    var done=false;
+    function finish(){
+      if(done)return;done=true;
+      try{v.removeAttribute("src");v.load()}catch(e){}
+      i++;setTimeout(next,700);
+    }
+    v.addEventListener("loadedmetadata",finish);
+    v.addEventListener("error",finish);
+    setTimeout(finish,6000);
+    v.src=srcs[i];
+  }
+  if(window.requestIdleCallback)requestIdleCallback(function(){setTimeout(next,2500)},{timeout:5000});
+  else setTimeout(next,3500);
+})();
 })();
 </script>
 </body>
